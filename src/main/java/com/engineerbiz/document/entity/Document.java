@@ -66,4 +66,7 @@ public class Document extends AuditableEntity {
 
     @Column(name = "uploaded_by", nullable = false)
     private UUID uploadedBy;
+
+    @Column(name = "stored_file_id")
+    private UUID storedFileId;
 }

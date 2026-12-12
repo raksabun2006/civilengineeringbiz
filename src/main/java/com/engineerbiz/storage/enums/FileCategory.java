@@ -1,0 +1,17 @@
+package com.engineerbiz.storage.enums;
+
+public enum FileCategory {
+    ENGINEERING_DRAWING,
+    CONTRACT,
+    INVOICE_RECEIPT,
+    EXPENSE_RECEIPT,
+    SITE_PHOTO,
+    BOQ_EXPORT,
+    PERMIT_LICENSE,
+    INSPECTION_REPORT,
+    PROCUREMENT_DOCUMENT,
+    EQUIPMENT_MANUAL,
+    COMPANY_ASSET,
+    USER_AVATAR,
+    OTHER
+}

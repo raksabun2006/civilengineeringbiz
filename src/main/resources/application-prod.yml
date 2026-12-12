@@ -19,6 +19,13 @@ app:
       enabled: true
       auth-max-requests: ${AUTH_RATE_LIMIT_MAX_REQUESTS:15}
       auth-window-ms: ${AUTH_RATE_LIMIT_WINDOW_MS:60000}
+  storage:
+    endpoint: ${MINIO_ENDPOINT}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:${MINIO_ENDPOINT}}
+    access-key: ${MINIO_ACCESS_KEY}
+    secret-key: ${MINIO_SECRET_KEY}
+    bucket: ${MINIO_BUCKET:engineerbiz-files}
+    auto-create-bucket: ${STORAGE_AUTO_CREATE_BUCKET:true}
 
 springdoc:
   api-docs:

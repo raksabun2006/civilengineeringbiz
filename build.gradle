@@ -24,6 +24,7 @@ ext {
     set('jjwtVersion', "0.12.6")
     set('springdocVersion', "2.8.5")
     set('testcontainersVersion', "1.20.4")
+    set('awsSdkVersion', "2.31.26")
 }
 
 dependencies {
@@ -36,6 +37,10 @@ dependencies {
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.flywaydb:flyway-database-postgresql'
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
+
+    // S3-Compatible Object Storage (MinIO / AWS S3 / Cloudflare R2)
+    implementation "software.amazon.awssdk:s3:${awsSdkVersion}"
+
     // MapStruct
     implementation "org.mapstruct:mapstruct:${mapstructVersion}"
     annotationProcessor "org.mapstruct:mapstruct-processor:${mapstructVersion}"

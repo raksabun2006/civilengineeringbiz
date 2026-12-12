@@ -30,3 +30,15 @@ app:
       public-enabled: true
     rate-limit:
       enabled: false
+  storage:
+    endpoint: http://localhost:9000
+    public-endpoint: http://localhost:9000
+    access-key: test-access-key
+    secret-key: test-secret-key
+    region: us-east-1
+    bucket: engineerbiz-test-files
+    path-style-access: true
+    auto-create-bucket: false
+    presigned-upload-expiration-minutes: 15
+    presigned-download-expiration-minutes: 15
+    max-file-size-bytes: 52428800

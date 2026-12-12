@@ -43,7 +43,7 @@ server:
   servlet:
     context-path: /
 
-# JWT and Security Settings
+# JWT, Security, and Object Storage Settings
 app:
   security:
     jwt:
@@ -58,6 +58,18 @@ app:
       enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
       auth-max-requests: ${AUTH_RATE_LIMIT_MAX_REQUESTS:30}
       auth-window-ms: ${AUTH_RATE_LIMIT_WINDOW_MS:60000}
+  storage:
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:${MINIO_ENDPOINT:http://localhost:9000}}
+    access-key: ${MINIO_ACCESS_KEY:minioadmin}
+    secret-key: ${MINIO_SECRET_KEY:minioadmin}
+    region: ${STORAGE_REGION:us-east-1}
+    bucket: ${MINIO_BUCKET:engineerbiz-files}
+    path-style-access: ${STORAGE_PATH_STYLE_ACCESS:true}
+    auto-create-bucket: ${STORAGE_AUTO_CREATE_BUCKET:true}
+    presigned-upload-expiration-minutes: ${STORAGE_UPLOAD_URL_TTL_MINUTES:15}
+    presigned-download-expiration-minutes: ${STORAGE_DOWNLOAD_URL_TTL_MINUTES:15}
+    max-file-size-bytes: ${STORAGE_MAX_FILE_SIZE_BYTES:52428800}
 
 springdoc:
   api-docs:

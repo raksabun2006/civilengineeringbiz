@@ -1,6 +1,7 @@
 package com.engineerbiz.common.exception;
 
 import com.engineerbiz.common.response.ApiResponse;
+import com.engineerbiz.storage.exception.StorageException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(ex.getHttpStatus())
                 .body(ApiResponse.error(ex.getMessage(), ex.getErrorCode()));
+    }
+
+    @ExceptionHandler(StorageException.class)
+    public ResponseEntity<ApiResponse<Void>> handleStorageException(StorageException ex) {
+        log.error("Object storage operation failed: {}", ex.getMessage(), ex);
+        return ResponseEntity
+                .status(HttpStatus.BAD_GATEWAY)
+                .body(ApiResponse.error("File storage service failed to process the request. Please try again later.", "STORAGE_ERROR"));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
