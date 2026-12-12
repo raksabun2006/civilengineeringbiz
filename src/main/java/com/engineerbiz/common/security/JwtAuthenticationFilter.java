@@ -1,5 +1,8 @@
 package com.engineerbiz.common.security;
 
+import com.engineerbiz.identity.enums.UserStatus;
+import com.engineerbiz.identity.repository.UserRepository;
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,6 +21,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -26,6 +30,7 @@ import java.util.UUID;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final UserRepository userRepository;
 
     @Override
     protected void doFilterInternal(
@@ -36,26 +41,47 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             String jwt = extractJwtFromRequest(request);
 
-            if (StringUtils.hasText(jwt) && jwtService.isTokenValid(jwt)) {
-                UUID userId = jwtService.extractUserId(jwt);
-                String email = jwtService.extractEmail(jwt);
-                String role = jwtService.extractRole(jwt);
-                List<String> permissions = jwtService.extractPermissions(jwt);
+            if (StringUtils.hasText(jwt)) {
+                Optional<Claims> claimsOpt = jwtService.parseClaims(jwt);
+                if (claimsOpt.isPresent()) {
+                    Claims claims = claimsOpt.get();
 
-                List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                if (StringUtils.hasText(role)) {
-                    authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+                    // Strictly reject refresh tokens or tokens missing ACCESS type
+                    if (!jwtService.isAccessToken(claims)) {
+                        log.warn("Rejected non-access token used on protected endpoint [{}]", request.getRequestURI());
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
+
+                    UUID userId = UUID.fromString(claims.getSubject());
+
+                    // Verify account is still ACTIVE (blocks immediately suspended/deactivated users)
+                    Optional<UserStatus> statusOpt = userRepository.findStatusById(userId);
+                    if (statusOpt.isEmpty() || statusOpt.get() != UserStatus.ACTIVE) {
+                        log.warn("Rejected access token for non-active or missing user [{}]", userId);
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
+
+                    String email = claims.get("email", String.class);
+                    String role = claims.get("role", String.class);
+                    @SuppressWarnings("unchecked")
+                    List<String> permissions = claims.get("permissions", List.class);
+
+                    List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+                    if (StringUtils.hasText(role)) {
+                        authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+                    }
+                    if (permissions != null) {
+                        authorities.addAll(permissions.stream().map(SimpleGrantedAuthority::new).toList());
+                    }
+
+                    UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(userId, email, authorities);
+
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
-                if (permissions != null) {
-                    authorities.addAll(permissions.stream().map(SimpleGrantedAuthority::new).toList());
-                }
-
-                // Build principal with authorities directly from verified JWT claims
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(userId, email, authorities);
-
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authentication);
             }
         } catch (Exception ex) {
             log.error("Could not set user authentication in security context: {}", ex.getMessage());

@@ -11,10 +11,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -26,15 +25,15 @@ public class CompanyProfileController {
     private final CompanyProfileService companyProfileService;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('COMPANY_VIEW')")
     @Operation(summary = "Get company profile")
     public ResponseEntity<ApiResponse<CompanyProfileResponse>> getCompanyProfile() {
         CompanyProfileResponse response = companyProfileService.getCompanyProfile();
         return ResponseEntity.ok(ApiResponse.success(response));
     }
 
-    @PostMapping
-    @PutMapping
-    @PreAuthorize("hasAuthority('USER_MANAGE')")
+    @RequestMapping(method = {RequestMethod.POST, RequestMethod.PUT})
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('COMPANY_UPDATE')")
     @Operation(summary = "Create or update company profile")
     public ResponseEntity<ApiResponse<CompanyProfileResponse>> saveCompanyProfile(
             @Valid @RequestBody CompanyProfileRequest request) {

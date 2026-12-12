@@ -39,7 +39,7 @@ public class EngineeringServiceController {
     private final EngineeringServiceService serviceService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('PROJECT_CREATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('SERVICE_CREATE')")
     @Operation(summary = "Create an engineering service offering")
     public ResponseEntity<ApiResponse<EngineeringServiceResponse>> createService(
             @Valid @RequestBody CreateEngineeringServiceRequest request) {
@@ -49,7 +49,7 @@ public class EngineeringServiceController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('SERVICE_VIEW')")
     @Operation(summary = "Get engineering service by ID")
     public ResponseEntity<ApiResponse<EngineeringServiceResponse>> getServiceById(@PathVariable UUID id) {
         EngineeringServiceResponse response = serviceService.getServiceById(id);
@@ -57,7 +57,7 @@ public class EngineeringServiceController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('SERVICE_VIEW')")
     @Operation(summary = "List and search engineering services with pagination")
     public ResponseEntity<ApiResponse<PagedResponse<EngineeringServiceResponse>>> getAllServices(
             @RequestParam(required = false) ServiceCategory category,
@@ -69,6 +69,7 @@ public class EngineeringServiceController {
     }
 
     @GetMapping("/active")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAnyAuthority('SERVICE_VIEW', 'PROJECT_VIEW')")
     @Operation(summary = "Get list of all active services for dropdowns")
     public ResponseEntity<ApiResponse<List<EngineeringServiceResponse>>> getActiveServices() {
         List<EngineeringServiceResponse> response = serviceService.getActiveServices();
@@ -76,7 +77,7 @@ public class EngineeringServiceController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('SERVICE_UPDATE')")
     @Operation(summary = "Update engineering service details")
     public ResponseEntity<ApiResponse<EngineeringServiceResponse>> updateService(
             @PathVariable UUID id,
@@ -86,7 +87,7 @@ public class EngineeringServiceController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_DELETE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('SERVICE_DELETE')")
     @Operation(summary = "Soft-delete engineering service")
     public ResponseEntity<ApiResponse<Void>> deleteService(@PathVariable UUID id) {
         serviceService.deleteService(id);

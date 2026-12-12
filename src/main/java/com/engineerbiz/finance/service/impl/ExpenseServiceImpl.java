@@ -2,6 +2,7 @@ package com.engineerbiz.finance.service.impl;
 
 import com.engineerbiz.common.exception.BusinessRuleException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
+import com.engineerbiz.common.security.SecurityUtils;
 import com.engineerbiz.finance.dto.CreateExpenseRequest;
 import com.engineerbiz.finance.dto.ExpenseResponse;
 import com.engineerbiz.finance.dto.UpdateExpenseRequest;
@@ -117,6 +118,12 @@ public class ExpenseServiceImpl implements ExpenseService {
 
         if (expense.getStatus() == ExpenseStatus.APPROVED_BY_PM || expense.getStatus() == ExpenseStatus.REIMBURSED) {
             throw new BusinessRuleException("Expense is already approved or reimbursed");
+        }
+
+        if (approvedBy != null
+                && approvedBy.equals(expense.getClaimedBy())
+                && !SecurityUtils.isSuperAdmin()) {
+            throw new BusinessRuleException("You cannot approve your own expense claim");
         }
 
         expense.setStatus(ExpenseStatus.APPROVED_BY_PM);

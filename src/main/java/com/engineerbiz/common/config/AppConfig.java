@@ -8,14 +8,16 @@ import jakarta.annotation.PostConstruct;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.util.TimeZone;
 
 /**
  * General application configuration establishing system default timezone,
- * internationalization defaults, and Jackson serialization.
+ * scheduled maintenance tasks, and Jackson serialization.
  */
 @Configuration
+@EnableScheduling
 public class AppConfig {
 
     public static final String PHNOM_PENH_TIMEZONE = "Asia/Phnom_Penh";

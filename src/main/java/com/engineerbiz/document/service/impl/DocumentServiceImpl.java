@@ -2,6 +2,7 @@ package com.engineerbiz.document.service.impl;
 
 import com.engineerbiz.common.exception.ResourceNotFoundException;
 import com.engineerbiz.common.pagination.PagedResponse;
+import com.engineerbiz.common.security.SecurityUtils;
 import com.engineerbiz.document.dto.CreateDocumentRequest;
 import com.engineerbiz.document.dto.DocumentResponse;
 import com.engineerbiz.document.dto.UpdateDocumentRequest;
@@ -106,6 +107,7 @@ public class DocumentServiceImpl implements DocumentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Document", id));
 
         document.setDeletedAt(Instant.now());
+        document.setDeletedBy(SecurityUtils.getCurrentUserId().orElse(null));
         documentRepository.save(document);
         log.info("Soft-deleted document [{}]", document.getDocumentCode());
     }

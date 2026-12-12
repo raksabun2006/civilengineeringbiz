@@ -34,7 +34,7 @@ public class QuotationController {
     private final QuotationService quotationService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('QUOTATION_CREATE')")
     @Operation(summary = "Generate a new client quotation from project estimates")
     public ResponseEntity<ApiResponse<QuotationResponse>> createQuotation(@Valid @RequestBody CreateQuotationRequest request) {
         QuotationResponse response = quotationService.createQuotation(request);
@@ -43,7 +43,7 @@ public class QuotationController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('QUOTATION_VIEW')")
     @Operation(summary = "Get quotation details and line items by ID")
     public ResponseEntity<ApiResponse<QuotationResponse>> getQuotationById(@PathVariable UUID id) {
         QuotationResponse response = quotationService.getQuotationById(id);
@@ -51,7 +51,7 @@ public class QuotationController {
     }
 
     @GetMapping("/project/{projectId}")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('QUOTATION_VIEW')")
     @Operation(summary = "List all quotations created for a project")
     public ResponseEntity<ApiResponse<List<QuotationResponse>>> getQuotationsByProject(@PathVariable UUID projectId) {
         List<QuotationResponse> response = quotationService.getQuotationsByProject(projectId);
@@ -59,7 +59,7 @@ public class QuotationController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('QUOTATION_UPDATE')")
     @Operation(summary = "Update draft quotation")
     public ResponseEntity<ApiResponse<QuotationResponse>> updateQuotation(
             @PathVariable UUID id,
@@ -69,7 +69,7 @@ public class QuotationController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAnyAuthority('QUOTATION_APPROVE', 'QUOTATION_UPDATE')")
     @Operation(summary = "Update quotation status (SENT, ACCEPTED, REJECTED, EXPIRED)")
     public ResponseEntity<ApiResponse<QuotationResponse>> updateQuotationStatus(
             @PathVariable UUID id,

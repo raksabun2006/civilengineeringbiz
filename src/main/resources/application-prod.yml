@@ -4,7 +4,27 @@ spring:
       on-profile: prod
 
   jpa:
+    hibernate:
+      ddl-auto: validate
     show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+
+app:
+  security:
+    swagger:
+      public-enabled: false
+    rate-limit:
+      enabled: true
+      auth-max-requests: ${AUTH_RATE_LIMIT_MAX_REQUESTS:15}
+      auth-window-ms: ${AUTH_RATE_LIMIT_WINDOW_MS:60000}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 
 logging:
   level:

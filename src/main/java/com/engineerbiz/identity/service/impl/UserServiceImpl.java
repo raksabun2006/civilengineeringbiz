@@ -5,7 +5,9 @@ import com.engineerbiz.audit.service.AuditLogService;
 import com.engineerbiz.common.exception.BusinessRuleException;
 import com.engineerbiz.common.exception.DuplicateResourceException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
+import com.engineerbiz.common.exception.UnauthorizedOperationException;
 import com.engineerbiz.common.pagination.PagedResponse;
+import com.engineerbiz.common.security.SecurityUtils;
 import com.engineerbiz.identity.dto.AssignPermissionsRequest;
 import com.engineerbiz.identity.dto.AssignRoleRequest;
 import com.engineerbiz.identity.dto.ChangePasswordRequest;
@@ -40,9 +42,11 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HexFormat;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -127,7 +131,6 @@ public class UserServiceImpl implements UserService {
             }
         }
 
-        // Audit log account creation
         auditLogService.logAction(
                 "User",
                 savedUser.getId(),
@@ -167,10 +170,21 @@ public class UserServiceImpl implements UserService {
     public PagedResponse<UserResponse> getAllUsers(UserStatus status, UserRole role, String search, Pageable pageable) {
         Page<User> userPage = userRepository.searchUsers(status, role, search, pageable);
 
-        Page<UserResponse> mappedPage = userPage.map(u -> {
-            List<String> permissions = permissionRepository.findPermissionCodesByUserId(u.getId());
-            return userMapper.toResponse(u, new HashSet<>(permissions));
-        });
+        // Batch-load all user permissions in a single query to avoid N+1
+        List<UUID> userIds = userPage.getContent().stream().map(User::getId).toList();
+        Map<UUID, Set<String>> permissionsByUser = new HashMap<>();
+        if (!userIds.isEmpty()) {
+            List<Object[]> rows = permissionRepository.findPermissionCodesByUserIds(userIds);
+            for (Object[] row : rows) {
+                UUID uid = (UUID) row[0];
+                String code = (String) row[1];
+                permissionsByUser.computeIfAbsent(uid, k -> new HashSet<>()).add(code);
+            }
+        }
+
+        Page<UserResponse> mappedPage = userPage.map(u ->
+                userMapper.toResponse(u, permissionsByUser.getOrDefault(u.getId(), Set.of()))
+        );
 
         return PagedResponse.from(mappedPage);
     }
@@ -178,8 +192,21 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserResponse updateUser(UUID id, UpdateUserRequest request) {
+        return updateUser(id, request, SecurityUtils.getCurrentUserId().orElse(null), null, null);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateUser(UUID id, UpdateUserRequest request, UUID currentUserId, String ipAddress, String userAgent) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
+
+        if (currentUserId != null) {
+            enforceAdminHierarchy(currentUserId, user, "modify user details");
+            if (request.status() != null && id.equals(currentUserId) && request.status() != user.getStatus()) {
+                throw new BusinessRuleException("Users cannot modify their own account status");
+            }
+        }
 
         if (StringUtils.hasText(request.phone()) && !request.phone().trim().equals(user.getPhone())) {
             if (userRepository.existsByPhone(request.phone().trim())) {
@@ -192,6 +219,7 @@ public class UserServiceImpl implements UserService {
         user.setJobTitle(request.jobTitle() != null ? request.jobTitle().trim() : null);
         user.setAvatarUrl(request.avatarUrl());
 
+        UserStatus oldStatus = user.getStatus();
         if (request.status() != null) {
             user.setStatus(request.status());
             if (request.status() != UserStatus.ACTIVE) {
@@ -200,6 +228,18 @@ public class UserServiceImpl implements UserService {
         }
 
         User updatedUser = userRepository.save(user);
+        auditLogService.logAction(
+                "User",
+                updatedUser.getId(),
+                AuditAction.UPDATE,
+                currentUserId,
+                ipAddress,
+                userAgent,
+                oldStatus != null ? oldStatus.name() : null,
+                updatedUser.getStatus() != null ? updatedUser.getStatus().name() : null,
+                "Updated user profile for " + updatedUser.getEmail()
+        );
+
         List<String> permissionCodes = permissionRepository.findPermissionCodesByUserId(updatedUser.getId());
         return userMapper.toResponse(updatedUser, new HashSet<>(permissionCodes));
     }
@@ -207,6 +247,16 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void changePassword(UUID id, ChangePasswordRequest request) {
+        changePassword(id, request, SecurityUtils.getCurrentUserId().orElse(null), null, null);
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(UUID id, ChangePasswordRequest request, UUID currentUserId, String ipAddress, String userAgent) {
+        if (currentUserId != null && !id.equals(currentUserId)) {
+            throw new UnauthorizedOperationException("You can only change your own password");
+        }
+
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
 
@@ -224,19 +274,56 @@ public class UserServiceImpl implements UserService {
 
         // Invalidate sessions on password change
         refreshTokenRepository.revokeAllUserTokens(user.getId(), Instant.now());
+        auditLogService.logAction(
+                "User",
+                user.getId(),
+                AuditAction.UPDATE,
+                currentUserId != null ? currentUserId : id,
+                ipAddress,
+                userAgent,
+                null,
+                null,
+                "User changed own password; active sessions revoked"
+        );
         log.info("Password changed successfully for user [{}]", user.getEmail());
     }
 
     @Override
     @Transactional
     public void deactivateUser(UUID id) {
+        deactivateUser(id, SecurityUtils.getCurrentUserId().orElse(null), null, null);
+    }
+
+    @Override
+    @Transactional
+    public void deactivateUser(UUID id, UUID currentUserId, String ipAddress, String userAgent) {
+        if (currentUserId != null && id.equals(currentUserId)) {
+            throw new BusinessRuleException("Users cannot deactivate their own account");
+        }
+
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
 
+        if (currentUserId != null) {
+            enforceAdminHierarchy(currentUserId, user, "deactivate");
+        }
+
+        UserStatus oldStatus = user.getStatus();
         user.setStatus(UserStatus.INACTIVE);
         userRepository.save(user);
 
         refreshTokenRepository.revokeAllUserTokens(user.getId(), Instant.now());
+        auditLogService.logAction(
+                "User",
+                user.getId(),
+                AuditAction.STATUS_CHANGE,
+                currentUserId,
+                ipAddress,
+                userAgent,
+                oldStatus != null ? oldStatus.name() : null,
+                UserStatus.INACTIVE.name(),
+                "User account deactivated"
+        );
         log.info("User [{}] has been deactivated", user.getEmail());
     }
 
@@ -278,7 +365,6 @@ public class UserServiceImpl implements UserService {
         // Invalidate active sessions immediately upon role change
         refreshTokenRepository.revokeAllUserTokens(targetUser.getId(), Instant.now());
 
-        // Audit log the role transition
         auditLogService.logAction(
                 "User",
                 targetUser.getId(),
@@ -338,7 +424,6 @@ public class UserServiceImpl implements UserService {
 
         User updatedUser = userRepository.save(targetUser);
 
-        // Audit log status change
         auditLogService.logAction(
                 "User",
                 targetUser.getId(),
@@ -425,7 +510,6 @@ public class UserServiceImpl implements UserService {
 
         userRepository.save(targetUser);
 
-        // Invalidate active sessions immediately upon password reset
         refreshTokenRepository.revokeAllUserTokens(targetUser.getId(), Instant.now());
 
         auditLogService.logAction(
@@ -446,8 +530,18 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserResponse assignPermissions(UUID id, AssignPermissionsRequest request) {
+        return assignPermissions(id, request, SecurityUtils.getCurrentUserId().orElse(null), null, null);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse assignPermissions(UUID id, AssignPermissionsRequest request, UUID currentUserId, String ipAddress, String userAgent) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
+
+        if (currentUserId != null) {
+            enforceAdminHierarchy(currentUserId, user, "assign permissions for");
+        }
 
         userPermissionRepository.deleteByUserId(user.getId());
 
@@ -458,10 +552,26 @@ public class UserServiceImpl implements UserService {
                 UserPermission up = new UserPermission();
                 up.setUser(user);
                 up.setPermission(p);
+                up.setGrantedBy(currentUserId);
                 userPermissionRepository.save(up);
                 assignedCodes.add(p.getCode());
             }
         }
+
+        // Force token refresh on next session so updated permissions take effect cleanly
+        refreshTokenRepository.revokeAllUserTokens(user.getId(), Instant.now());
+
+        auditLogService.logAction(
+                "User",
+                user.getId(),
+                AuditAction.UPDATE,
+                currentUserId,
+                ipAddress,
+                userAgent,
+                null,
+                String.join(",", assignedCodes),
+                "Updated granular permissions for user " + user.getEmail()
+        );
 
         log.info("Updated permissions for user [{}]: {}", user.getEmail(), assignedCodes);
         return userMapper.toResponse(user, assignedCodes);
@@ -472,6 +582,20 @@ public class UserServiceImpl implements UserService {
     public List<PermissionResponse> getAllPermissions() {
         List<Permission> permissions = permissionRepository.findAll();
         return userMapper.toPermissionResponseList(permissions);
+    }
+
+    private void enforceAdminHierarchy(UUID currentUserId, User targetUser, String actionDescription) {
+        User currentUser = userRepository.findById(currentUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", currentUserId));
+
+        if (currentUser.getRole() == UserRole.ADMIN) {
+            if (!targetUser.getId().equals(currentUserId)
+                    && (targetUser.getRole() == UserRole.SUPER_ADMIN || targetUser.getRole() == UserRole.ADMIN)) {
+                throw new BusinessRuleException("ADMIN cannot " + actionDescription + " other administrators");
+            }
+        } else if (currentUser.getRole() != UserRole.SUPER_ADMIN) {
+            throw new BusinessRuleException("Only administrators are authorized to " + actionDescription + " users");
+        }
     }
 
     private String generateSecurePassword(int length) {

@@ -1,3 +1,4 @@
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -16,7 +17,22 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 10s
+    networks:
+      - engineerbiz-net
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    container_name: engineerbiz-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - engineerbiz_minio_data:/data
     networks:
       - engineerbiz-net
 
@@ -29,6 +45,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      minio:
+        condition: service_started
     ports:
       - "${SERVER_PORT:-8080}:8080"
     environment:
@@ -36,14 +54,21 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-engineerbiz_db}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-engineerbiz_user}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-engineerbiz_pass}
-      APP_SECURITY_JWT_SECRET_KEY: ${JWT_SECRET:-9vB#zL2!mK$9xP@7qR4wE*8tY1uI3oA6sD0fG5hJ8kL2zX4cV7bN1mQ9wE3rT5yU}
+      APP_SECURITY_JWT_SECRET_KEY: ${JWT_SECRET:?Set JWT_SECRET}
       APP_SECURITY_JWT_ACCESS_TOKEN_EXPIRATION_MS: 3600000
       APP_SECURITY_JWT_REFRESH_TOKEN_EXPIRATION_MS: 604800000
+
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: engineerbiz-files
+
     networks:
       - engineerbiz-net
 
 volumes:
   engineerbiz_postgres_data:
+  engineerbiz_minio_data:
 
 networks:
   engineerbiz-net:

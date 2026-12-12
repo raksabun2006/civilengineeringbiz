@@ -37,7 +37,7 @@ public class MaterialController {
     private final MaterialService materialService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('INVENTORY_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_CREATE')")
     @Operation(summary = "Register new civil construction material in stock catalog")
     public ResponseEntity<ApiResponse<MaterialResponse>> createMaterial(@Valid @RequestBody CreateMaterialRequest request) {
         MaterialResponse response = materialService.createMaterial(request);
@@ -46,7 +46,7 @@ public class MaterialController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_VIEW')")
     @Operation(summary = "Get material stock details by ID")
     public ResponseEntity<ApiResponse<MaterialResponse>> getMaterialById(@PathVariable UUID id) {
         MaterialResponse response = materialService.getMaterialById(id);
@@ -54,7 +54,7 @@ public class MaterialController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_VIEW')")
     @Operation(summary = "Search material catalog with pagination")
     public ResponseEntity<ApiResponse<PagedResponse<MaterialResponse>>> searchMaterials(
             @RequestParam(required = false) String keyword,
@@ -64,7 +64,7 @@ public class MaterialController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('INVENTORY_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_UPDATE')")
     @Operation(summary = "Update material catalog item details")
     public ResponseEntity<ApiResponse<MaterialResponse>> updateMaterial(
             @PathVariable UUID id,
@@ -74,7 +74,7 @@ public class MaterialController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('INVENTORY_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_DELETE')")
     @Operation(summary = "Soft-delete material from catalog")
     public ResponseEntity<ApiResponse<Void>> deleteMaterial(@PathVariable UUID id) {
         materialService.deleteMaterial(id);

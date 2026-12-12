@@ -1,5 +1,7 @@
 package com.engineerbiz.identity.service.impl;
 
+import com.engineerbiz.audit.enums.AuditAction;
+import com.engineerbiz.audit.service.AuditLogService;
 import com.engineerbiz.common.exception.BusinessRuleException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
 import com.engineerbiz.common.security.JwtService;
@@ -18,13 +20,12 @@ import com.engineerbiz.identity.repository.PermissionRepository;
 import com.engineerbiz.identity.repository.RefreshTokenRepository;
 import com.engineerbiz.identity.repository.UserRepository;
 import com.engineerbiz.identity.service.AuthService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,16 +36,17 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HexFormat;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
@@ -53,15 +55,52 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenRevocationService tokenRevocationService;
+    private final AuditLogService auditLogService;
+
+    @Autowired
+    public AuthServiceImpl(
+            AuthenticationManager authenticationManager,
+            UserRepository userRepository,
+            PermissionRepository permissionRepository,
+            RefreshTokenRepository refreshTokenRepository,
+            JwtService jwtService,
+            UserMapper userMapper,
+            PasswordEncoder passwordEncoder,
+            RefreshTokenRevocationService tokenRevocationService,
+            AuditLogService auditLogService) {
+        this.authenticationManager = authenticationManager;
+        this.userRepository = userRepository;
+        this.permissionRepository = permissionRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.jwtService = jwtService;
+        this.userMapper = userMapper;
+        this.passwordEncoder = passwordEncoder;
+        this.tokenRevocationService = tokenRevocationService;
+        this.auditLogService = auditLogService;
+    }
+
+    public AuthServiceImpl(
+            AuthenticationManager authenticationManager,
+            UserRepository userRepository,
+            PermissionRepository permissionRepository,
+            RefreshTokenRepository refreshTokenRepository,
+            JwtService jwtService,
+            UserMapper userMapper,
+            PasswordEncoder passwordEncoder) {
+        this(authenticationManager, userRepository, permissionRepository, refreshTokenRepository,
+                jwtService, userMapper, passwordEncoder, null, null);
+    }
 
     @Override
     @Transactional
     public AuthResponse login(LoginRequest request, String ipAddress, String userAgent) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.email().toLowerCase().trim(), request.password())
+        String normalizedEmail = request.email().toLowerCase().trim();
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
         );
 
-        User user = userRepository.findByEmail(request.email().toLowerCase().trim())
+        User user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
 
         if (user.getStatus() != UserStatus.ACTIVE) {
@@ -87,6 +126,11 @@ public class AuthServiceImpl implements AuthService {
         refreshTokenEntity.setUserAgent(userAgent);
         refreshTokenRepository.save(refreshTokenEntity);
 
+        if (auditLogService != null) {
+            auditLogService.logAction("User", user.getId(), AuditAction.LOGIN, user.getId(),
+                    ipAddress, userAgent, null, null, "User authenticated successfully");
+        }
+
         UserResponse userResponse = userMapper.toResponse(user, permissionSet);
 
         return new AuthResponse(
@@ -102,7 +146,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public AuthResponse refreshToken(RefreshTokenRequest request, String ipAddress, String userAgent) {
         String tokenStr = request.refreshToken();
-        if (!jwtService.isTokenValid(tokenStr)) {
+        if (!jwtService.isRefreshTokenValid(tokenStr)) {
             throw new BadCredentialsException("Invalid or expired refresh token");
         }
 
@@ -111,9 +155,19 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new BadCredentialsException("Refresh token not found or already revoked"));
 
         if (storedToken.getRevokedAt() != null) {
-            // Compromise detection: revoke all tokens for this user immediately!
-            refreshTokenRepository.revokeAllUserTokens(storedToken.getUser().getId(), Instant.now());
-            log.warn("Attempted use of revoked refresh token for user {}. All tokens revoked.", storedToken.getUser().getId());
+            // Compromise detection: revoke all tokens in a REQUIRES_NEW transaction so it commits before throwing!
+            UUID compromisedUserId = storedToken.getUser().getId();
+            if (tokenRevocationService != null) {
+                tokenRevocationService.revokeAllUserTokensImmediately(compromisedUserId);
+            } else {
+                refreshTokenRepository.revokeAllUserTokens(compromisedUserId, Instant.now());
+            }
+            if (auditLogService != null) {
+                auditLogService.logAction("User", compromisedUserId, AuditAction.STATUS_CHANGE, compromisedUserId,
+                        ipAddress, userAgent, null, null,
+                        "Refresh token reuse detected; all active refresh tokens revoked");
+            }
+            log.warn("Attempted reuse of revoked refresh token for user {}. All tokens revoked.", compromisedUserId);
             throw new BadCredentialsException("Revoked refresh token presented");
         }
 
@@ -161,6 +215,10 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public void logout(UUID currentUserId) {
         refreshTokenRepository.revokeAllUserTokens(currentUserId, Instant.now());
+        if (auditLogService != null) {
+            auditLogService.logAction("User", currentUserId, AuditAction.STATUS_CHANGE, currentUserId,
+                    null, null, null, null, "User logged out and revoked all refresh tokens");
+        }
         log.info("User {} logged out, all active refresh tokens revoked", currentUserId);
     }
 
@@ -193,6 +251,11 @@ public class AuthServiceImpl implements AuthService {
         user.setActivationTokenExpiresAt(null);
         userRepository.save(user);
 
+        if (auditLogService != null) {
+            auditLogService.logAction("User", user.getId(), AuditAction.STATUS_CHANGE, user.getId(),
+                    null, null, UserStatus.INVITED.name(), UserStatus.ACTIVE.name(), "Account activated by user");
+        }
+
         log.info("User [{}] successfully activated account", user.getEmail());
     }
 
@@ -203,7 +266,7 @@ public class AuthServiceImpl implements AuthService {
         userRepository.findByEmail(email).ifPresent(user -> {
             if (user.getStatus() == UserStatus.ACTIVE) {
                 byte[] bytes = new byte[32];
-                new SecureRandom().nextBytes(bytes);
+                SECURE_RANDOM.nextBytes(bytes);
                 String rawToken = HexFormat.of().formatHex(bytes);
                 user.setPasswordResetTokenHash(hashToken(rawToken));
                 user.setPasswordResetTokenExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
@@ -231,6 +294,10 @@ public class AuthServiceImpl implements AuthService {
         userRepository.save(user);
 
         refreshTokenRepository.revokeAllUserTokens(user.getId(), Instant.now());
+        if (auditLogService != null) {
+            auditLogService.logAction("User", user.getId(), AuditAction.UPDATE, user.getId(),
+                    null, null, null, null, "Password reset completed; active sessions revoked");
+        }
         log.info("User [{}] successfully reset password", user.getEmail());
     }
 

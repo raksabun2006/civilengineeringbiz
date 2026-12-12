@@ -63,7 +63,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setStatus(InvoiceStatus.ISSUED);
         invoice.setIssueDate(request.issueDate());
         invoice.setDueDate(request.dueDate());
-        invoice.setCurrency(request.currency() != null ? request.currency() : "USD");
+        invoice.setCurrency(request.currency() != null ? request.currency().trim().toUpperCase() : "USD");
         invoice.setExchangeRateToKhr(request.exchangeRateToKhr());
         invoice.setNotes(request.notes());
 
@@ -105,6 +105,17 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (invoice.getStatus() == InvoiceStatus.VOID) {
             throw new BusinessRuleException("Cannot record payment against a voided invoice");
         }
+        if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessRuleException("Payment amount must be greater than zero");
+        }
+
+        String invoiceCurrency = invoice.getCurrency() != null ? invoice.getCurrency().trim().toUpperCase() : "USD";
+        String paymentCurrency = request.currency() != null ? request.currency().trim().toUpperCase() : invoiceCurrency;
+        if (!invoiceCurrency.equals(paymentCurrency)) {
+            throw new BusinessRuleException(String.format(
+                    "Payment currency (%s) does not match invoice currency (%s)",
+                    paymentCurrency, invoiceCurrency));
+        }
 
         if (request.amount().compareTo(invoice.getBalanceDue()) > 0) {
             throw new BusinessRuleException(String.format(
@@ -117,7 +128,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         payment.setPaymentReference(generatePaymentReference());
         payment.setPaymentDate(request.paymentDate());
         payment.setAmount(request.amount());
-        payment.setCurrency(request.currency() != null ? request.currency() : invoice.getCurrency());
+        payment.setCurrency(paymentCurrency);
         payment.setExchangeRateToKhr(request.exchangeRateToKhr());
         payment.setPaymentMethod(request.paymentMethod());
         payment.setStatus(PaymentStatus.CONFIRMED);
@@ -142,8 +153,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
         invoiceRepository.save(invoice);
 
-        log.info("Recorded payment [{}] of {} against invoice [{}]",
-                savedPayment.getPaymentReference(), request.amount(), invoice.getInvoiceNumber());
+        log.info("Recorded payment [{}] of {} {} against invoice [{}]",
+                savedPayment.getPaymentReference(), request.amount(), paymentCurrency, invoice.getInvoiceNumber());
         return invoiceMapper.toPaymentResponse(savedPayment);
     }
 

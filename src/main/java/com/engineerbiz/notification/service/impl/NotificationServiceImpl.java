@@ -1,6 +1,7 @@
 package com.engineerbiz.notification.service.impl;
 
 import com.engineerbiz.common.exception.ResourceNotFoundException;
+import com.engineerbiz.common.exception.UnauthorizedOperationException;
 import com.engineerbiz.common.pagination.PagedResponse;
 import com.engineerbiz.identity.entity.User;
 import com.engineerbiz.identity.repository.UserRepository;
@@ -77,8 +78,9 @@ public class NotificationServiceImpl implements NotificationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Notification", id));
 
         if (!notification.getRecipient().getId().equals(currentUserId)) {
-            log.warn("User [{}] attempted to read notification belonging to [{}]",
-                    currentUserId, notification.getRecipient().getId());
+            log.warn("Forbidden access attempt: User [{}] attempted to read notification [{}] belonging to [{}]",
+                    currentUserId, id, notification.getRecipient().getId());
+            throw new UnauthorizedOperationException("You are not authorized to access this notification");
         }
 
         notification.setIsRead(true);

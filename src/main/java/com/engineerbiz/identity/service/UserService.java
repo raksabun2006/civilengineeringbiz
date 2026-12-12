@@ -30,9 +30,15 @@ public interface UserService {
 
     UserResponse updateUser(UUID id, UpdateUserRequest request);
 
+    UserResponse updateUser(UUID id, UpdateUserRequest request, UUID currentUserId, String ipAddress, String userAgent);
+
     void changePassword(UUID id, ChangePasswordRequest request);
 
+    void changePassword(UUID id, ChangePasswordRequest request, UUID currentUserId, String ipAddress, String userAgent);
+
     void deactivateUser(UUID id);
+
+    void deactivateUser(UUID id, UUID currentUserId, String ipAddress, String userAgent);
 
     UserResponse changeUserRole(UUID targetUserId, AssignRoleRequest request, UUID currentUserId, String ipAddress, String userAgent);
 
@@ -43,6 +49,8 @@ public interface UserService {
     void initiatePasswordReset(UUID targetUserId, UUID currentUserId, String ipAddress, String userAgent);
 
     UserResponse assignPermissions(UUID id, AssignPermissionsRequest request);
+
+    UserResponse assignPermissions(UUID id, AssignPermissionsRequest request, UUID currentUserId, String ipAddress, String userAgent);
 
     List<PermissionResponse> getAllPermissions();
 }

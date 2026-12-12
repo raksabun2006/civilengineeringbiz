@@ -22,4 +22,7 @@ public interface PermissionRepository extends JpaRepository<Permission, UUID> {
 
     @Query("SELECT p.code FROM UserPermission up JOIN up.permission p WHERE up.user.id = :userId")
     List<String> findPermissionCodesByUserId(@Param("userId") UUID userId);
+
+    @Query("SELECT up.user.id, p.code FROM UserPermission up JOIN up.permission p WHERE up.user.id IN :userIds")
+    List<Object[]> findPermissionCodesByUserIds(@Param("userIds") Collection<UUID> userIds);
 }

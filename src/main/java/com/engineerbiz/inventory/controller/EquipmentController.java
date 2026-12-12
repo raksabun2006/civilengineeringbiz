@@ -40,7 +40,7 @@ public class EquipmentController {
     private final EquipmentService equipmentService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('INVENTORY_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_CREATE')")
     @Operation(summary = "Register plant machinery or surveying equipment in company asset fleet")
     public ResponseEntity<ApiResponse<EquipmentResponse>> createEquipment(@Valid @RequestBody CreateEquipmentRequest request) {
         EquipmentResponse response = equipmentService.createEquipment(request);
@@ -49,7 +49,7 @@ public class EquipmentController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_VIEW')")
     @Operation(summary = "Get equipment details and current deployment by ID")
     public ResponseEntity<ApiResponse<EquipmentResponse>> getEquipmentById(@PathVariable UUID id) {
         EquipmentResponse response = equipmentService.getEquipmentById(id);
@@ -57,7 +57,7 @@ public class EquipmentController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_VIEW')")
     @Operation(summary = "Search equipment fleet with pagination")
     public ResponseEntity<ApiResponse<PagedResponse<EquipmentResponse>>> searchEquipment(
             @RequestParam(required = false) String keyword,
@@ -67,7 +67,7 @@ public class EquipmentController {
     }
 
     @GetMapping("/status")
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_VIEW')")
     @Operation(summary = "List equipment filtered by deployment status")
     public ResponseEntity<ApiResponse<List<EquipmentResponse>>> getEquipmentByStatus(@RequestParam EquipmentStatus status) {
         List<EquipmentResponse> response = equipmentService.getEquipmentByStatus(status);
@@ -75,7 +75,7 @@ public class EquipmentController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('INVENTORY_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_UPDATE')")
     @Operation(summary = "Update equipment asset details and rates")
     public ResponseEntity<ApiResponse<EquipmentResponse>> updateEquipment(
             @PathVariable UUID id,
@@ -85,7 +85,7 @@ public class EquipmentController {
     }
 
     @PostMapping("/{id}/assign")
-    @PreAuthorize("hasAuthority('INVENTORY_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_UPDATE')")
     @Operation(summary = "Deploy machinery to a project construction site")
     public ResponseEntity<ApiResponse<EquipmentResponse>> assignToProject(
             @PathVariable UUID id,
@@ -95,7 +95,7 @@ public class EquipmentController {
     }
 
     @PostMapping("/{id}/return")
-    @PreAuthorize("hasAuthority('INVENTORY_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_UPDATE')")
     @Operation(summary = "Return deployed equipment back to equipment yard")
     public ResponseEntity<ApiResponse<EquipmentResponse>> returnToYard(@PathVariable UUID id) {
         EquipmentResponse response = equipmentService.returnToYard(id);
@@ -103,7 +103,7 @@ public class EquipmentController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('INVENTORY_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_DELETE')")
     @Operation(summary = "Decommission and soft delete equipment asset")
     public ResponseEntity<ApiResponse<Void>> deleteEquipment(@PathVariable UUID id) {
         equipmentService.deleteEquipment(id);

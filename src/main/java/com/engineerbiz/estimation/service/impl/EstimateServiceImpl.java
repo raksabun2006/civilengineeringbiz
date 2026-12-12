@@ -2,6 +2,7 @@ package com.engineerbiz.estimation.service.impl;
 
 import com.engineerbiz.common.exception.BusinessRuleException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
+import com.engineerbiz.common.security.SecurityUtils;
 import com.engineerbiz.estimation.dto.CreateEstimateItemRequest;
 import com.engineerbiz.estimation.dto.CreateEstimateRequest;
 import com.engineerbiz.estimation.dto.EstimateResponse;
@@ -113,6 +114,12 @@ public class EstimateServiceImpl implements EstimateService {
 
         if (estimate.getStatus() == EstimateStatus.APPROVED) {
             throw new BusinessRuleException("Estimate is already approved");
+        }
+
+        if (approvedBy != null
+                && approvedBy.equals(estimate.getCreatedBy())
+                && !SecurityUtils.isSuperAdmin()) {
+            throw new BusinessRuleException("You cannot approve an estimate you created");
         }
 
         estimate.setStatus(EstimateStatus.APPROVED);

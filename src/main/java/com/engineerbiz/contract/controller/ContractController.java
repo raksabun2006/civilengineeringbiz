@@ -36,7 +36,7 @@ public class ContractController {
     private final ContractService contractService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CONTRACT_CREATE')")
     @Operation(summary = "Establish a formal contract for a project")
     public ResponseEntity<ApiResponse<ContractResponse>> createContract(@Valid @RequestBody CreateContractRequest request) {
         ContractResponse response = contractService.createContract(request);
@@ -45,7 +45,7 @@ public class ContractController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CONTRACT_VIEW')")
     @Operation(summary = "Get contract details and variation orders by ID")
     public ResponseEntity<ApiResponse<ContractResponse>> getContractById(@PathVariable UUID id) {
         ContractResponse response = contractService.getContractById(id);
@@ -53,7 +53,7 @@ public class ContractController {
     }
 
     @GetMapping("/project/{projectId}")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CONTRACT_VIEW')")
     @Operation(summary = "List all contracts executed for a project")
     public ResponseEntity<ApiResponse<List<ContractResponse>>> getContractsByProject(@PathVariable UUID projectId) {
         List<ContractResponse> response = contractService.getContractsByProject(projectId);
@@ -61,7 +61,7 @@ public class ContractController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CONTRACT_UPDATE')")
     @Operation(summary = "Update contract metadata")
     public ResponseEntity<ApiResponse<ContractResponse>> updateContract(
             @PathVariable UUID id,
@@ -71,7 +71,7 @@ public class ContractController {
     }
 
     @PostMapping("/{id}/amendments")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CONTRACT_UPDATE')")
     @Operation(summary = "Create a Variation Order (VO) amendment")
     public ResponseEntity<ApiResponse<ContractAmendmentResponse>> addAmendment(
             @PathVariable UUID id,
@@ -82,7 +82,7 @@ public class ContractController {
     }
 
     @PatchMapping("/{contractId}/amendments/{amendmentId}/approve")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CONTRACT_APPROVE')")
     @Operation(summary = "Approve Variation Order (VO) and adjust contract sums")
     public ResponseEntity<ApiResponse<ContractAmendmentResponse>> approveAmendment(
             @PathVariable UUID contractId,

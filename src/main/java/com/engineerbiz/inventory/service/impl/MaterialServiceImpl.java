@@ -3,6 +3,7 @@ package com.engineerbiz.inventory.service.impl;
 import com.engineerbiz.common.exception.DuplicateResourceException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
 import com.engineerbiz.common.pagination.PagedResponse;
+import com.engineerbiz.common.security.SecurityUtils;
 import com.engineerbiz.inventory.dto.CreateMaterialRequest;
 import com.engineerbiz.inventory.dto.MaterialResponse;
 import com.engineerbiz.inventory.dto.UpdateMaterialRequest;
@@ -95,6 +96,7 @@ public class MaterialServiceImpl implements MaterialService {
                 .orElseThrow(() -> new ResourceNotFoundException("Material", id));
 
         material.setDeletedAt(Instant.now());
+        material.setDeletedBy(SecurityUtils.getCurrentUserId().orElse(null));
         material.setIsActive(false);
         materialRepository.save(material);
         log.info("Soft-deleted material [{}]", material.getItemCode());

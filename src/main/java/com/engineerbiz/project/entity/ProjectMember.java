@@ -8,7 +8,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import com.engineerbiz.common.entity.BaseEntity;
 import com.engineerbiz.identity.entity.User;
 import com.engineerbiz.project.enums.ProjectRole;
@@ -20,14 +19,13 @@ import java.time.Instant;
 
 /**
  * Staff assignment to a project with designated engineering or management roles.
+ * Active-assignment uniqueness (WHERE released_at IS NULL) is enforced via partial unique index in Flyway V6.
  */
 @Getter
 @Setter
 @NoArgsConstructor
 @Entity
-@Table(name = "project_members", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_project_members_assignment", columnNames = {"project_id", "user_id", "role"})
-})
+@Table(name = "project_members")
 public class ProjectMember extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

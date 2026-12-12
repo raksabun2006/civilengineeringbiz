@@ -12,15 +12,21 @@ import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
 /**
  * Service for cryptographic generation, parsing, and verification of JSON Web Tokens.
+ * Enforces explicit token_type segregation (ACCESS vs REFRESH) and unique jti identifiers.
  */
 @Slf4j
 @Service
 public class JwtService {
+
+    public static final String CLAIM_TOKEN_TYPE = "token_type";
+    public static final String TOKEN_TYPE_ACCESS = "ACCESS";
+    public static final String TOKEN_TYPE_REFRESH = "REFRESH";
 
     private final SecretKey signingKey;
     private final long accessTokenExpirationMs;
@@ -41,7 +47,9 @@ public class JwtService {
         Date expiryDate = new Date(now.getTime() + accessTokenExpirationMs);
 
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(userId.toString())
+                .claim(CLAIM_TOKEN_TYPE, TOKEN_TYPE_ACCESS)
                 .claim("email", email)
                 .claim("role", role)
                 .claim("permissions", permissions)
@@ -60,11 +68,48 @@ public class JwtService {
         Date expiryDate = new Date(now.getTime() + refreshTokenExpirationMs);
 
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(userId.toString())
+                .claim(CLAIM_TOKEN_TYPE, TOKEN_TYPE_REFRESH)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(signingKey)
                 .compact();
+    }
+
+    /**
+     * Parses and cryptographically verifies the token in a single pass.
+     */
+    public Optional<Claims> parseClaims(String token) {
+        try {
+            Claims claims = extractAllClaims(token);
+            if (claims.getExpiration() == null || claims.getExpiration().before(new Date())) {
+                return Optional.empty();
+            }
+            return Optional.of(claims);
+        } catch (JwtException | IllegalArgumentException e) {
+            log.warn("Invalid JWT token: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    public boolean isAccessToken(Claims claims) {
+        return claims != null && TOKEN_TYPE_ACCESS.equals(claims.get(CLAIM_TOKEN_TYPE, String.class));
+    }
+
+    public boolean isRefreshToken(Claims claims) {
+        return claims != null && TOKEN_TYPE_REFRESH.equals(claims.get(CLAIM_TOKEN_TYPE, String.class));
+    }
+
+    public boolean isRefreshTokenValid(String token) {
+        return parseClaims(token)
+                .map(this::isRefreshToken)
+                .orElse(false);
+    }
+
+    public String extractTokenType(String token) {
+        Claims claims = extractAllClaims(token);
+        return claims.get(CLAIM_TOKEN_TYPE, String.class);
     }
 
     public UUID extractUserId(String token) {
@@ -89,13 +134,7 @@ public class JwtService {
     }
 
     public boolean isTokenValid(String token) {
-        try {
-            Claims claims = extractAllClaims(token);
-            return !claims.getExpiration().before(new Date());
-        } catch (JwtException | IllegalArgumentException e) {
-            log.warn("Invalid JWT token: {}", e.getMessage());
-            return false;
-        }
+        return parseClaims(token).isPresent();
     }
 
     public long getAccessTokenExpirationMs() {

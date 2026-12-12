@@ -3,6 +3,7 @@ package com.engineerbiz.service.service.impl;
 import com.engineerbiz.common.exception.DuplicateResourceException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
 import com.engineerbiz.common.pagination.PagedResponse;
+import com.engineerbiz.common.security.SecurityUtils;
 import com.engineerbiz.service.dto.CreateEngineeringServiceRequest;
 import com.engineerbiz.service.dto.EngineeringServiceResponse;
 import com.engineerbiz.service.dto.UpdateEngineeringServiceRequest;
@@ -87,6 +88,7 @@ public class EngineeringServiceServiceImpl implements EngineeringServiceService 
                 .orElseThrow(() -> new ResourceNotFoundException("EngineeringService", id));
 
         service.setDeletedAt(Instant.now());
+        service.setDeletedBy(SecurityUtils.getCurrentUserId().orElse(null));
         service.setIsActive(false);
         repository.save(service);
         log.info("Soft-deleted engineering service [{}]", service.getCode());

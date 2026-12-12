@@ -40,7 +40,7 @@ public class DocumentController {
     private final DocumentService documentService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('DOCUMENT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('DOCUMENT_CREATE')")
     @Operation(summary = "Register metadata for drawing, calculation sheet, or contract document")
     public ResponseEntity<ApiResponse<DocumentResponse>> registerDocument(
             @Valid @RequestBody CreateDocumentRequest request,
@@ -52,7 +52,7 @@ public class DocumentController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('DOCUMENT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('DOCUMENT_VIEW')")
     @Operation(summary = "Get document metadata and download link by ID")
     public ResponseEntity<ApiResponse<DocumentResponse>> getDocumentById(@PathVariable UUID id) {
         DocumentResponse response = documentService.getDocumentById(id);
@@ -60,7 +60,7 @@ public class DocumentController {
     }
 
     @GetMapping("/project/{projectId}")
-    @PreAuthorize("hasAuthority('DOCUMENT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('DOCUMENT_VIEW')")
     @Operation(summary = "List all documents associated with a project")
     public ResponseEntity<ApiResponse<List<DocumentResponse>>> getDocumentsByProject(@PathVariable UUID projectId) {
         List<DocumentResponse> response = documentService.getDocumentsByProject(projectId);
@@ -68,7 +68,7 @@ public class DocumentController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('DOCUMENT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('DOCUMENT_VIEW')")
     @Operation(summary = "Search documents with filters and pagination")
     public ResponseEntity<ApiResponse<PagedResponse<DocumentResponse>>> searchDocuments(
             @RequestParam(required = false) UUID projectId,
@@ -80,7 +80,7 @@ public class DocumentController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('DOCUMENT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('DOCUMENT_UPDATE')")
     @Operation(summary = "Update document metadata and revision status")
     public ResponseEntity<ApiResponse<DocumentResponse>> updateDocument(
             @PathVariable UUID id,
@@ -90,7 +90,7 @@ public class DocumentController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('DOCUMENT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('DOCUMENT_DELETE')")
     @Operation(summary = "Soft-delete document metadata")
     public ResponseEntity<ApiResponse<Void>> deleteDocument(@PathVariable UUID id) {
         documentService.deleteDocument(id);

@@ -72,7 +72,7 @@ public class NotificationController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('USER_MANAGE')")
     @Operation(summary = "Send system notification to a user")
     public ResponseEntity<ApiResponse<NotificationResponse>> sendNotification(@Valid @RequestBody CreateNotificationRequest request) {
         NotificationResponse response = notificationService.sendNotification(request);

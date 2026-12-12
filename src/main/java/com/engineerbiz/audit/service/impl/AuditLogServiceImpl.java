@@ -7,8 +7,10 @@ import com.engineerbiz.audit.mapper.AuditLogMapper;
 import com.engineerbiz.audit.repository.AuditLogRepository;
 import com.engineerbiz.audit.service.AuditLogService;
 import com.engineerbiz.common.pagination.PagedResponse;
-import lombok.RequiredArgsConstructor;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -21,11 +23,27 @@ import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AuditLogServiceImpl implements AuditLogService {
 
     private final AuditLogRepository auditLogRepository;
     private final AuditLogMapper auditLogMapper;
+    private final ObjectMapper objectMapper;
+
+    @Autowired
+    public AuditLogServiceImpl(
+            AuditLogRepository auditLogRepository,
+            AuditLogMapper auditLogMapper,
+            ObjectMapper objectMapper) {
+        this.auditLogRepository = auditLogRepository;
+        this.auditLogMapper = auditLogMapper;
+        this.objectMapper = objectMapper;
+    }
+
+    public AuditLogServiceImpl(
+            AuditLogRepository auditLogRepository,
+            AuditLogMapper auditLogMapper) {
+        this(auditLogRepository, auditLogMapper, new ObjectMapper());
+    }
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -40,8 +58,8 @@ public class AuditLogServiceImpl implements AuditLogService {
             logEntry.setPerformedAt(Instant.now());
             logEntry.setIpAddress(ipAddress);
             logEntry.setUserAgent(userAgent);
-            logEntry.setOldValues(oldValues);
-            logEntry.setNewValues(newValues);
+            logEntry.setOldValues(toValidJson(oldValues));
+            logEntry.setNewValues(toValidJson(newValues));
             logEntry.setNotes(notes);
 
             auditLogRepository.save(logEntry);
@@ -64,5 +82,26 @@ public class AuditLogServiceImpl implements AuditLogService {
     public PagedResponse<AuditLogResponse> searchAuditLogs(String entityName, UUID entityId, UUID performedBy, Pageable pageable) {
         Page<AuditLog> page = auditLogRepository.searchAuditLogs(entityName, entityId, performedBy, pageable);
         return PagedResponse.from(page.map(auditLogMapper::toResponse));
+    }
+
+    /**
+     * Ensures values written into PostgreSQL JSONB columns are valid JSON.
+     * Raw scalars (e.g., "ADMIN", "ACTIVE") are serialized as JSON strings.
+     */
+    private String toValidJson(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        try {
+            objectMapper.readTree(trimmed);
+            return trimmed;
+        } catch (JsonProcessingException ignored) {
+            try {
+                return objectMapper.writeValueAsString(trimmed);
+            } catch (JsonProcessingException e) {
+                return null;
+            }
+        }
     }
 }

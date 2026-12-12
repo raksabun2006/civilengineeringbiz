@@ -2,6 +2,7 @@ package com.engineerbiz.contract.service.impl;
 
 import com.engineerbiz.common.exception.BusinessRuleException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
+import com.engineerbiz.common.security.SecurityUtils;
 import com.engineerbiz.contract.dto.ContractAmendmentResponse;
 import com.engineerbiz.contract.dto.ContractResponse;
 import com.engineerbiz.contract.dto.CreateAmendmentRequest;
@@ -71,19 +72,14 @@ public class ContractServiceImpl implements ContractService {
 
         BigDecimal retentionRate = request.retentionPercentage() != null ? request.retentionPercentage() : new BigDecimal("5.00");
         contract.setRetentionPercentage(retentionRate);
-
-        BigDecimal retentionAmount = request.originalValue()
-                .multiply(retentionRate)
-                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        contract.setRetentionAmount(retentionAmount);
+        contract.setRetentionAmount(calculateRetentionAmount(request.originalValue(), retentionRate));
 
         contract.setTaxRate(request.taxRate() != null ? request.taxRate() : BigDecimal.ZERO);
 
         Contract savedContract = contractRepository.save(contract);
 
-        // Reflect contract sum back onto project aggregate
-        project.setContractValue(request.originalValue());
-        projectRepository.save(project);
+        // Reflect aggregated active contract value onto project
+        syncProjectContractValue(project, savedContract);
 
         log.info("Created contract [{}] for project [{}]", savedContract.getContractNumber(), project.getProjectCode());
         return contractMapper.toResponse(savedContract);
@@ -124,7 +120,6 @@ public class ContractServiceImpl implements ContractService {
 
         if (request.originalValue() != null) {
             contract.setOriginalValue(request.originalValue());
-            // Recalculate revised value
             BigDecimal totalAdjustments = contract.getAmendments().stream()
                     .filter(a -> a.getStatus() == AmendmentStatus.CLIENT_APPROVED)
                     .map(ContractAmendment::getAmountAdjustment)
@@ -134,10 +129,7 @@ public class ContractServiceImpl implements ContractService {
             if (request.retentionPercentage() != null) {
                 contract.setRetentionPercentage(request.retentionPercentage());
             }
-            BigDecimal retentionAmount = contract.getRevisedValue()
-                    .multiply(contract.getRetentionPercentage())
-                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-            contract.setRetentionAmount(retentionAmount);
+            contract.setRetentionAmount(calculateRetentionAmount(contract.getRevisedValue(), contract.getRetentionPercentage()));
         }
 
         if (request.taxRate() != null) {
@@ -145,6 +137,9 @@ public class ContractServiceImpl implements ContractService {
         }
 
         Contract updated = contractRepository.save(contract);
+        if (updated.getProject() != null) {
+            syncProjectContractValue(updated.getProject(), updated);
+        }
         log.info("Updated contract [{}]", updated.getContractNumber());
         return contractMapper.toResponse(updated);
     }
@@ -189,27 +184,72 @@ public class ContractServiceImpl implements ContractService {
             throw new BusinessRuleException("Amendment is already approved");
         }
 
+        if (approvedBy != null
+                && approvedBy.equals(amendment.getCreatedBy())
+                && !SecurityUtils.isSuperAdmin()) {
+            throw new BusinessRuleException("You cannot approve a variation order you created");
+        }
+
         amendment.setStatus(AmendmentStatus.CLIENT_APPROVED);
         amendment.setApprovedDate(LocalDate.now());
         amendment.setApprovedBy(approvedBy);
         ContractAmendment savedAmendment = amendmentRepository.save(amendment);
 
-        // Update contract revised value and timeline
-        BigDecimal newRevised = contract.getRevisedValue().add(amendment.getAmountAdjustment());
+        // Update contract revised value, retention amount, and timeline (null-safe)
+        BigDecimal currentRevised = contract.getRevisedValue() != null ? contract.getRevisedValue() : BigDecimal.ZERO;
+        BigDecimal adjustment = amendment.getAmountAdjustment() != null ? amendment.getAmountAdjustment() : BigDecimal.ZERO;
+        BigDecimal newRevised = currentRevised.add(adjustment);
         contract.setRevisedValue(newRevised);
-        if (amendment.getDaysExtension() > 0) {
+        contract.setRetentionAmount(calculateRetentionAmount(newRevised, contract.getRetentionPercentage()));
+
+        if (amendment.getDaysExtension() != null && amendment.getDaysExtension() > 0 && contract.getCompletionDate() != null) {
             contract.setCompletionDate(contract.getCompletionDate().plusDays(amendment.getDaysExtension()));
         }
         contractRepository.save(contract);
 
-        // Reflect onto project
+        // Reflect aggregated contract value onto project
         Project project = contract.getProject();
-        project.setContractValue(newRevised);
-        projectRepository.save(project);
+        if (project != null) {
+            syncProjectContractValue(project, contract);
+        }
 
         log.info("Approved amendment [{}] with adjustment [{}] for contract [{}]",
                 amendment.getAmendmentNumber(), amendment.getAmountAdjustment(), contract.getContractNumber());
         return contractMapper.toAmendmentResponse(savedAmendment);
+    }
+
+    private BigDecimal calculateRetentionAmount(BigDecimal value, BigDecimal retentionPercentage) {
+        if (value == null || retentionPercentage == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return value.multiply(retentionPercentage)
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+    }
+
+    private void syncProjectContractValue(Project project, Contract currentContract) {
+        List<Contract> projectContracts = contractRepository.findByProjectIdOrderByCreatedAtDesc(project.getId());
+        BigDecimal totalValue;
+        if (projectContracts == null || projectContracts.isEmpty()) {
+            totalValue = currentContract.getRevisedValue() != null
+                    ? currentContract.getRevisedValue()
+                    : currentContract.getOriginalValue();
+        } else {
+            boolean includesCurrent = false;
+            totalValue = BigDecimal.ZERO;
+            for (Contract c : projectContracts) {
+                if (c.getId() != null && c.getId().equals(currentContract.getId())) {
+                    includesCurrent = true;
+                }
+                if (c.getStatus() != ContractStatus.TERMINATED && c.getRevisedValue() != null) {
+                    totalValue = totalValue.add(c.getRevisedValue());
+                }
+            }
+            if (!includesCurrent && currentContract.getStatus() != ContractStatus.TERMINATED && currentContract.getRevisedValue() != null) {
+                totalValue = totalValue.add(currentContract.getRevisedValue());
+            }
+        }
+        project.setContractValue(totalValue != null ? totalValue : BigDecimal.ZERO);
+        projectRepository.save(project);
     }
 
     private synchronized String generateContractNumber() {

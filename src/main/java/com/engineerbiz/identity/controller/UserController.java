@@ -54,7 +54,7 @@ public class UserController {
             @Valid @RequestBody CreateUserRequest request,
             Authentication authentication,
             HttpServletRequest httpRequest) {
-        UUID currentUserId = authentication != null && authentication.getPrincipal() instanceof UUID id ? id : null;
+        UUID currentUserId = extractUserId(authentication);
         String ipAddress = httpRequest.getRemoteAddr();
         String userAgent = httpRequest.getHeader("User-Agent");
         UserResponse response = userService.createUser(request, currentUserId, ipAddress, userAgent);
@@ -87,8 +87,12 @@ public class UserController {
     @Operation(summary = "Update user details")
     public ResponseEntity<ApiResponse<UserResponse>> updateUser(
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateUserRequest request) {
-        UserResponse response = userService.updateUser(id, request);
+            @Valid @RequestBody UpdateUserRequest request,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        UUID currentUserId = extractUserId(authentication);
+        UserResponse response = userService.updateUser(
+                id, request, currentUserId, httpRequest.getRemoteAddr(), httpRequest.getHeader("User-Agent"));
         return ResponseEntity.ok(ApiResponse.success("User updated successfully", response));
     }
 
@@ -100,7 +104,7 @@ public class UserController {
             @Valid @RequestBody AssignRoleRequest request,
             Authentication authentication,
             HttpServletRequest httpRequest) {
-        UUID currentUserId = (UUID) authentication.getPrincipal();
+        UUID currentUserId = extractUserId(authentication);
         String ipAddress = httpRequest.getRemoteAddr();
         String userAgent = httpRequest.getHeader("User-Agent");
         UserResponse response = userService.changeUserRole(id, request, currentUserId, ipAddress, userAgent);
@@ -126,7 +130,7 @@ public class UserController {
             @Valid @RequestBody UpdateUserStatusRequest request,
             Authentication authentication,
             HttpServletRequest httpRequest) {
-        UUID currentUserId = (UUID) authentication.getPrincipal();
+        UUID currentUserId = extractUserId(authentication);
         String ipAddress = httpRequest.getRemoteAddr();
         String userAgent = httpRequest.getHeader("User-Agent");
         UserResponse response = userService.updateUserStatus(id, request, currentUserId, ipAddress, userAgent);
@@ -140,7 +144,7 @@ public class UserController {
             @PathVariable UUID id,
             Authentication authentication,
             HttpServletRequest httpRequest) {
-        UUID currentUserId = (UUID) authentication.getPrincipal();
+        UUID currentUserId = extractUserId(authentication);
         String ipAddress = httpRequest.getRemoteAddr();
         String userAgent = httpRequest.getHeader("User-Agent");
         userService.resendActivation(id, currentUserId, ipAddress, userAgent);
@@ -154,7 +158,7 @@ public class UserController {
             @PathVariable UUID id,
             Authentication authentication,
             HttpServletRequest httpRequest) {
-        UUID currentUserId = (UUID) authentication.getPrincipal();
+        UUID currentUserId = extractUserId(authentication);
         String ipAddress = httpRequest.getRemoteAddr();
         String userAgent = httpRequest.getHeader("User-Agent");
         userService.initiatePasswordReset(id, currentUserId, ipAddress, userAgent);
@@ -162,19 +166,27 @@ public class UserController {
     }
 
     @PutMapping("/{id}/password")
-    @Operation(summary = "Change user password")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Change own user password")
     public ResponseEntity<ApiResponse<Void>> changePassword(
             @PathVariable UUID id,
-            @Valid @RequestBody ChangePasswordRequest request) {
-        userService.changePassword(id, request);
+            @Valid @RequestBody ChangePasswordRequest request,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        UUID currentUserId = extractUserId(authentication);
+        userService.changePassword(id, request, currentUserId, httpRequest.getRemoteAddr(), httpRequest.getHeader("User-Agent"));
         return ResponseEntity.ok(ApiResponse.success("Password changed successfully"));
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     @Operation(summary = "Deactivate user account")
-    public ResponseEntity<ApiResponse<Void>> deactivateUser(@PathVariable UUID id) {
-        userService.deactivateUser(id);
+    public ResponseEntity<ApiResponse<Void>> deactivateUser(
+            @PathVariable UUID id,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        UUID currentUserId = extractUserId(authentication);
+        userService.deactivateUser(id, currentUserId, httpRequest.getRemoteAddr(), httpRequest.getHeader("User-Agent"));
         return ResponseEntity.ok(ApiResponse.success("User account deactivated successfully"));
     }
 
@@ -183,8 +195,12 @@ public class UserController {
     @Operation(summary = "Assign granular permissions to user")
     public ResponseEntity<ApiResponse<UserResponse>> assignPermissions(
             @PathVariable UUID id,
-            @Valid @RequestBody AssignPermissionsRequest request) {
-        UserResponse response = userService.assignPermissions(id, request);
+            @Valid @RequestBody AssignPermissionsRequest request,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        UUID currentUserId = extractUserId(authentication);
+        UserResponse response = userService.assignPermissions(
+                id, request, currentUserId, httpRequest.getRemoteAddr(), httpRequest.getHeader("User-Agent"));
         return ResponseEntity.ok(ApiResponse.success("Permissions assigned successfully", response));
     }
 
@@ -194,5 +210,9 @@ public class UserController {
     public ResponseEntity<ApiResponse<List<PermissionResponse>>> getAllPermissions() {
         List<PermissionResponse> response = userService.getAllPermissions();
         return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
+    private UUID extractUserId(Authentication authentication) {
+        return authentication != null && authentication.getPrincipal() instanceof UUID id ? id : null;
     }
 }

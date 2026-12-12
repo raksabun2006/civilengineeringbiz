@@ -9,6 +9,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
@@ -28,6 +30,9 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
     Optional<User> findByActivationTokenHash(String activationTokenHash);
 
     Optional<User> findByPasswordResetTokenHash(String passwordResetTokenHash);
+
+    @Query("SELECT u.status FROM User u WHERE u.id = :id AND u.deletedAt IS NULL")
+    Optional<UserStatus> findStatusById(@Param("id") UUID id);
 
     default Page<User> searchUsers(UserStatus status,
                                    UserRole role,

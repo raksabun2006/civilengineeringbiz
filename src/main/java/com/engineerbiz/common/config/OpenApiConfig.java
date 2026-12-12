@@ -38,13 +38,9 @@ public class OpenApiConfig {
     public OpenAPI engineerBizOpenAPI() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("EngineerBiz - Civil Engineering Management API")
-                        .description("REST API documentation for EngineerBiz internal management platform. Use the 'Authorize' button to authenticate with your Bearer JWT token.")
+                        .title("Civil Engineering Management REST API")
                         .version("v1")
-                        .contact(new Contact()
-                                .name("EngineerBiz Engineering Team")
-                                .email("engineering@engineerbiz.com.kh"))
-                        .license(new License().name("Proprietary - Internal Business Management")))
+                       )
                 .components(new Components()
                         .addSecuritySchemes(SECURITY_SCHEME_NAME,
                                 new SecurityScheme()

@@ -26,3 +26,7 @@ app:
       refresh-token-expiration-ms: 604800000
     cors:
       allowed-origins: http://localhost:3000
+    swagger:
+      public-enabled: true
+    rate-limit:
+      enabled: false

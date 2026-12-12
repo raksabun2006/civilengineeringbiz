@@ -34,7 +34,7 @@ public class ExpenseController {
     private final ExpenseService expenseService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('FINANCE_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_CREATE')")
     @Operation(summary = "Submit a new project or operational expense")
     public ResponseEntity<ApiResponse<ExpenseResponse>> recordExpense(
             @Valid @RequestBody CreateExpenseRequest request,
@@ -46,7 +46,7 @@ public class ExpenseController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('FINANCE_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_VIEW')")
     @Operation(summary = "Get expense details by ID")
     public ResponseEntity<ApiResponse<ExpenseResponse>> getExpenseById(@PathVariable UUID id) {
         ExpenseResponse response = expenseService.getExpenseById(id);
@@ -54,7 +54,7 @@ public class ExpenseController {
     }
 
     @GetMapping("/project/{projectId}")
-    @PreAuthorize("hasAuthority('FINANCE_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_VIEW')")
     @Operation(summary = "List all expenses incurred for a project")
     public ResponseEntity<ApiResponse<List<ExpenseResponse>>> getExpensesByProject(@PathVariable UUID projectId) {
         List<ExpenseResponse> response = expenseService.getExpensesByProject(projectId);
@@ -62,7 +62,7 @@ public class ExpenseController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('FINANCE_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_UPDATE')")
     @Operation(summary = "Update pending expense claim")
     public ResponseEntity<ApiResponse<ExpenseResponse>> updateExpense(
             @PathVariable UUID id,
@@ -72,7 +72,7 @@ public class ExpenseController {
     }
 
     @PatchMapping("/{id}/approve")
-    @PreAuthorize("hasAuthority('FINANCE_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_APPROVE')")
     @Operation(summary = "Approve submitted expense claim")
     public ResponseEntity<ApiResponse<ExpenseResponse>> approveExpense(
             @PathVariable UUID id,
@@ -83,7 +83,7 @@ public class ExpenseController {
     }
 
     @PatchMapping("/{id}/pay")
-    @PreAuthorize("hasAuthority('FINANCE_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_APPROVE')")
     @Operation(summary = "Disburse/reimburse approved expense")
     public ResponseEntity<ApiResponse<ExpenseResponse>> markExpensePaid(@PathVariable UUID id) {
         ExpenseResponse response = expenseService.markExpensePaid(id);

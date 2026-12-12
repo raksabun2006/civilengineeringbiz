@@ -21,7 +21,7 @@ public class DashboardController {
     private final DashboardService dashboardService;
 
     @GetMapping("/summary")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or (hasAuthority('PROJECT_VIEW') and hasAuthority('FINANCE_VIEW'))")
     @Operation(summary = "Get high-level company executive dashboard metrics")
     public ResponseEntity<ApiResponse<DashboardSummaryResponse>> getDashboardSummary() {
         DashboardSummaryResponse response = dashboardService.getDashboardSummary();

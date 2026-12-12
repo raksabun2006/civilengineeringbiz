@@ -12,14 +12,18 @@ import com.engineerbiz.client.service.ClientService;
 import com.engineerbiz.common.exception.DuplicateResourceException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
 import com.engineerbiz.common.pagination.PagedResponse;
+import com.engineerbiz.common.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.time.Instant;
 import java.time.Year;
+import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
@@ -33,8 +37,9 @@ public class ClientServiceImpl implements ClientService {
     @Override
     @Transactional
     public ClientResponse createClient(CreateClientRequest request) {
-        if (clientRepository.existsByPrimaryContactPhone(request.primaryContactPhone().trim())) {
-            throw new DuplicateResourceException("Client", "phone", request.primaryContactPhone().trim());
+        String trimmedPhone = request.primaryContactPhone() != null ? request.primaryContactPhone().trim() : null;
+        if (StringUtils.hasText(trimmedPhone) && clientRepository.existsByPrimaryContactPhone(trimmedPhone)) {
+            throw new DuplicateResourceException("Client", "phone", trimmedPhone);
         }
 
         Client client = clientMapper.toEntity(request);
@@ -67,9 +72,11 @@ public class ClientServiceImpl implements ClientService {
         Client client = clientRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Client", id));
 
-        if (!client.getPrimaryContactPhone().equals(request.primaryContactPhone().trim()) &&
-                clientRepository.existsByPrimaryContactPhone(request.primaryContactPhone().trim())) {
-            throw new DuplicateResourceException("Client", "phone", request.primaryContactPhone().trim());
+        String newPhone = request.primaryContactPhone() != null ? request.primaryContactPhone().trim() : null;
+        if (StringUtils.hasText(newPhone)
+                && !Objects.equals(client.getPrimaryContactPhone(), newPhone)
+                && clientRepository.existsByPrimaryContactPhone(newPhone)) {
+            throw new DuplicateResourceException("Client", "phone", newPhone);
         }
 
         clientMapper.updateEntityFromRequest(request, client);
@@ -84,8 +91,9 @@ public class ClientServiceImpl implements ClientService {
         Client client = clientRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Client", id));
 
-        // Soft deletion
-        client.setDeletedAt(java.time.Instant.now());
+        // Soft deletion with actor attribution
+        client.setDeletedAt(Instant.now());
+        client.setDeletedBy(SecurityUtils.getCurrentUserId().orElse(null));
         client.setStatus(ClientStatus.DORMANT);
         clientRepository.save(client);
         log.info("Soft-deleted client [{}]", client.getClientCode());

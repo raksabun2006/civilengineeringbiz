@@ -34,7 +34,7 @@ public class EstimateController {
     private final EstimateService estimateService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('ESTIMATE_CREATE')")
     @Operation(summary = "Draft a new BOQ estimate for a project")
     public ResponseEntity<ApiResponse<EstimateResponse>> createEstimate(@Valid @RequestBody CreateEstimateRequest request) {
         EstimateResponse response = estimateService.createEstimate(request);
@@ -43,7 +43,7 @@ public class EstimateController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('ESTIMATE_VIEW')")
     @Operation(summary = "Get estimate details with line items by ID")
     public ResponseEntity<ApiResponse<EstimateResponse>> getEstimateById(@PathVariable UUID id) {
         EstimateResponse response = estimateService.getEstimateById(id);
@@ -51,7 +51,7 @@ public class EstimateController {
     }
 
     @GetMapping("/project/{projectId}")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('ESTIMATE_VIEW')")
     @Operation(summary = "List all estimates created for a project")
     public ResponseEntity<ApiResponse<List<EstimateResponse>>> getEstimatesByProject(@PathVariable UUID projectId) {
         List<EstimateResponse> response = estimateService.getEstimatesByProject(projectId);
@@ -59,7 +59,7 @@ public class EstimateController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('ESTIMATE_UPDATE')")
     @Operation(summary = "Update draft estimate and recalculate costs")
     public ResponseEntity<ApiResponse<EstimateResponse>> updateEstimate(
             @PathVariable UUID id,
@@ -69,7 +69,7 @@ public class EstimateController {
     }
 
     @PatchMapping("/{id}/approve")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('ESTIMATE_APPROVE')")
     @Operation(summary = "Approve estimate for commercial quotation")
     public ResponseEntity<ApiResponse<EstimateResponse>> approveEstimate(
             @PathVariable UUID id,

@@ -4,6 +4,7 @@ import com.engineerbiz.common.exception.BusinessRuleException;
 import com.engineerbiz.common.exception.DuplicateResourceException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
 import com.engineerbiz.common.pagination.PagedResponse;
+import com.engineerbiz.common.security.SecurityUtils;
 import com.engineerbiz.inventory.dto.AssignEquipmentRequest;
 import com.engineerbiz.inventory.dto.CreateEquipmentRequest;
 import com.engineerbiz.inventory.dto.EquipmentResponse;
@@ -108,8 +109,10 @@ public class EquipmentServiceImpl implements EquipmentService {
         Equipment equipment = equipmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Equipment", id));
 
-        if (equipment.getStatus() == EquipmentStatus.UNDER_MAINTENANCE || equipment.getStatus() == EquipmentStatus.REPAIR_REQUIRED) {
-            throw new BusinessRuleException(String.format("Equipment [%s] cannot be deployed while under repair or maintenance", equipment.getAssetCode()));
+        if (equipment.getStatus() != EquipmentStatus.AVAILABLE_IN_YARD) {
+            throw new BusinessRuleException(String.format(
+                    "Equipment [%s] cannot be deployed because its current status is %s (must be AVAILABLE_IN_YARD)",
+                    equipment.getAssetCode(), equipment.getStatus()));
         }
 
         Project project = projectRepository.findById(request.projectId())
@@ -144,6 +147,8 @@ public class EquipmentServiceImpl implements EquipmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Equipment", id));
 
         equipment.setDeletedAt(Instant.now());
+        equipment.setDeletedBy(SecurityUtils.getCurrentUserId().orElse(null));
+        equipment.setAssignedProject(null);
         equipment.setStatus(EquipmentStatus.DECOMMISSIONED);
         equipmentRepository.save(equipment);
         log.info("Decommissioned/deleted equipment [{}]", equipment.getAssetCode());

@@ -35,7 +35,7 @@ public class InvoiceController {
     private final InvoiceService invoiceService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('FINANCE_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_CREATE')")
     @Operation(summary = "Issue a project milestone or retention invoice")
     public ResponseEntity<ApiResponse<InvoiceResponse>> createInvoice(@Valid @RequestBody CreateInvoiceRequest request) {
         InvoiceResponse response = invoiceService.createInvoice(request);
@@ -44,7 +44,7 @@ public class InvoiceController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('FINANCE_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_VIEW')")
     @Operation(summary = "Get invoice details, line items, and payment receipts by ID")
     public ResponseEntity<ApiResponse<InvoiceResponse>> getInvoiceById(@PathVariable UUID id) {
         InvoiceResponse response = invoiceService.getInvoiceById(id);
@@ -52,7 +52,7 @@ public class InvoiceController {
     }
 
     @GetMapping("/project/{projectId}")
-    @PreAuthorize("hasAuthority('FINANCE_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_VIEW')")
     @Operation(summary = "List all invoices issued for a project")
     public ResponseEntity<ApiResponse<List<InvoiceResponse>>> getInvoicesByProject(@PathVariable UUID projectId) {
         List<InvoiceResponse> response = invoiceService.getInvoicesByProject(projectId);
@@ -60,7 +60,7 @@ public class InvoiceController {
     }
 
     @PostMapping("/{id}/payments")
-    @PreAuthorize("hasAuthority('FINANCE_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_UPDATE')")
     @Operation(summary = "Record incoming client payment receipt against an invoice")
     public ResponseEntity<ApiResponse<PaymentResponse>> recordPayment(
             @PathVariable UUID id,
@@ -73,7 +73,7 @@ public class InvoiceController {
     }
 
     @PatchMapping("/{id}/cancel")
-    @PreAuthorize("hasAuthority('FINANCE_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('FINANCE_APPROVE')")
     @Operation(summary = "Cancel an unpaid invoice")
     public ResponseEntity<ApiResponse<InvoiceResponse>> cancelInvoice(
             @PathVariable UUID id,
