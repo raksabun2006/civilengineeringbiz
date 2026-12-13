@@ -1,5 +1,6 @@
 package com.engineerbiz.common.security;
 
+import com.engineerbiz.identity.enums.UserRole;
 import com.engineerbiz.identity.enums.UserStatus;
 import com.engineerbiz.identity.repository.UserRepository;
 import io.jsonwebtoken.Claims;
@@ -19,7 +20,6 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -55,26 +55,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                     UUID userId = UUID.fromString(claims.getSubject());
 
-                    // Verify account is still ACTIVE (blocks immediately suspended/deactivated users)
-                    Optional<UserStatus> statusOpt = userRepository.findStatusById(userId);
-                    if (statusOpt.isEmpty() || statusOpt.get() != UserStatus.ACTIVE) {
+                    // Verify live account status and authoritative role from DB
+                    Optional<UserRepository.AuthStatusAndRole> snapshotOpt = userRepository.findAuthStatusAndRoleById(userId);
+                    UserStatus currentStatus;
+                    UserRole liveRole = null;
+
+                    if (snapshotOpt.isPresent()) {
+                        currentStatus = snapshotOpt.get().getStatus();
+                        liveRole = snapshotOpt.get().getRole();
+                    } else {
+                        currentStatus = userRepository.findStatusById(userId).orElse(null);
+                    }
+
+                    if (currentStatus != UserStatus.ACTIVE) {
                         log.warn("Rejected access token for non-active or missing user [{}]", userId);
                         filterChain.doFilter(request, response);
                         return;
                     }
 
                     String email = claims.get("email", String.class);
-                    String role = claims.get("role", String.class);
+                    String jwtRole = claims.get("role", String.class);
                     @SuppressWarnings("unchecked")
-                    List<String> permissions = claims.get("permissions", List.class);
+                    List<String> jwtPermissions = claims.get("permissions", List.class);
 
-                    List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                    if (StringUtils.hasText(role)) {
-                        authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
-                    }
-                    if (permissions != null) {
-                        authorities.addAll(permissions.stream().map(SimpleGrantedAuthority::new).toList());
-                    }
+                    UserRole effectiveRole = liveRole != null
+                            ? liveRole
+                            : RolePermissionPolicy.parseRole(jwtRole).orElse(UserRole.STAFF);
+
+                    List<SimpleGrantedAuthority> authorities =
+                            RolePermissionPolicy.buildAuthorities(effectiveRole, jwtPermissions);
 
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(userId, email, authorities);

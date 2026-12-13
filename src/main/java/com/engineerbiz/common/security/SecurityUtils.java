@@ -4,6 +4,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,6 +40,9 @@ public final class SecurityUtils {
     }
 
     public static boolean hasAuthority(String authority) {
+        if (isSuperAdmin()) {
+            return true;
+        }
         return getCurrentAuthentication()
                 .map(auth -> auth.getAuthorities().stream()
                         .map(GrantedAuthority::getAuthority)
@@ -50,7 +54,11 @@ public final class SecurityUtils {
         return getCurrentAuthentication()
                 .map(auth -> {
                     for (String role : roles) {
-                        String expected = role.startsWith("ROLE_") ? role : "ROLE_" + role;
+                        if (role == null || role.isBlank()) {
+                            continue;
+                        }
+                        String normalized = role.trim().toUpperCase(Locale.ROOT);
+                        String expected = normalized.startsWith("ROLE_") ? normalized : "ROLE_" + normalized;
                         boolean matched = auth.getAuthorities().stream()
                                 .map(GrantedAuthority::getAuthority)
                                 .anyMatch(expected::equals);

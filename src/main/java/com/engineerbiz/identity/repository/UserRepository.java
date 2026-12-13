@@ -21,6 +21,12 @@ import java.util.UUID;
 @Repository
 public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificationExecutor<User> {
 
+    interface AuthStatusAndRole {
+        UserStatus getStatus();
+
+        UserRole getRole();
+    }
+
     Optional<User> findByEmail(String email);
 
     boolean existsByEmail(String email);
@@ -33,6 +39,9 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 
     @Query("SELECT u.status FROM User u WHERE u.id = :id AND u.deletedAt IS NULL")
     Optional<UserStatus> findStatusById(@Param("id") UUID id);
+
+    @Query("SELECT u.status AS status, u.role AS role FROM User u WHERE u.id = :id AND u.deletedAt IS NULL")
+    Optional<AuthStatusAndRole> findAuthStatusAndRoleById(@Param("id") UUID id);
 
     default Page<User> searchUsers(UserStatus status,
                                    UserRole role,

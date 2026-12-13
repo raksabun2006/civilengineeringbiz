@@ -8,13 +8,12 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Spring Security UserDetails adapter providing role and granular permission authorities.
+ * Spring Security UserDetails adapter providing role and effective permission authorities.
  */
 @Getter
 public class UserPrincipal implements UserDetails {
@@ -36,15 +35,8 @@ public class UserPrincipal implements UserDetails {
     }
 
     public static UserPrincipal create(User user, List<String> permissions) {
-        List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-        if (user.getRole() != null) {
-            authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
-        }
-        if (permissions != null) {
-            for (String perm : permissions) {
-                authorities.add(new SimpleGrantedAuthority(perm));
-            }
-        }
+        List<SimpleGrantedAuthority> authorities =
+                RolePermissionPolicy.buildAuthorities(user.getRole(), permissions);
 
         return new UserPrincipal(
                 user.getId(),

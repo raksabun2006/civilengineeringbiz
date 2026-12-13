@@ -47,7 +47,7 @@ public class ProjectController {
     private final ProjectService projectService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('PROJECT_CREATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_CREATE')")
     @Operation(summary = "Initialize an engineering project")
     public ResponseEntity<ApiResponse<ProjectResponse>> createProject(@Valid @RequestBody CreateProjectRequest request) {
         ProjectResponse response = projectService.createProject(request);
@@ -56,7 +56,7 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_VIEW')")
     @Operation(summary = "Get project details by ID")
     public ResponseEntity<ApiResponse<ProjectResponse>> getProjectById(@PathVariable UUID id) {
         ProjectResponse response = projectService.getProjectById(id);
@@ -64,7 +64,7 @@ public class ProjectController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_VIEW')")
     @Operation(summary = "List and search projects with pagination and filters")
     public ResponseEntity<ApiResponse<PagedResponse<ProjectResponse>>> getAllProjects(
             @RequestParam(required = false) ProjectStatus status,
@@ -76,7 +76,7 @@ public class ProjectController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_UPDATE')")
     @Operation(summary = "Update project metadata")
     public ResponseEntity<ApiResponse<ProjectResponse>> updateProject(
             @PathVariable UUID id,
@@ -86,7 +86,7 @@ public class ProjectController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_UPDATE')")
     @Operation(summary = "Transition project lifecycle status")
     public ResponseEntity<ApiResponse<ProjectResponse>> changeProjectStatus(
             @PathVariable UUID id,
@@ -98,7 +98,7 @@ public class ProjectController {
     }
 
     @PostMapping("/{id}/members")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_UPDATE')")
     @Operation(summary = "Assign team member to project")
     public ResponseEntity<ApiResponse<ProjectMemberResponse>> addProjectMember(
             @PathVariable UUID id,
@@ -109,7 +109,7 @@ public class ProjectController {
     }
 
     @DeleteMapping("/{id}/members/{memberId}")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_UPDATE')")
     @Operation(summary = "Release member from project")
     public ResponseEntity<ApiResponse<Void>> removeProjectMember(
             @PathVariable UUID id,
@@ -119,7 +119,7 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}/members")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_VIEW')")
     @Operation(summary = "Get all members assigned to project")
     public ResponseEntity<ApiResponse<List<ProjectMemberResponse>>> getProjectMembers(@PathVariable UUID id) {
         List<ProjectMemberResponse> response = projectService.getProjectMembers(id);
@@ -127,7 +127,7 @@ public class ProjectController {
     }
 
     @PostMapping("/{id}/progress")
-    @PreAuthorize("hasAuthority('PROJECT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_UPDATE')")
     @Operation(summary = "Log milestone progress report")
     public ResponseEntity<ApiResponse<ProjectProgressResponse>> recordProgress(
             @PathVariable UUID id,
@@ -140,7 +140,7 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}/progress")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_VIEW')")
     @Operation(summary = "List project progress log history")
     public ResponseEntity<ApiResponse<List<ProjectProgressResponse>>> getProgressReports(@PathVariable UUID id) {
         List<ProjectProgressResponse> response = projectService.getProgressReports(id);
@@ -148,7 +148,7 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}/status-history")
-    @PreAuthorize("hasAuthority('PROJECT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('PROJECT_VIEW')")
     @Operation(summary = "List project lifecycle status change history")
     public ResponseEntity<ApiResponse<List<ProjectStatusHistoryResponse>>> getStatusHistory(@PathVariable UUID id) {
         List<ProjectStatusHistoryResponse> response = projectService.getStatusHistory(id);

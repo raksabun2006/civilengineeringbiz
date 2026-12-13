@@ -39,7 +39,7 @@ public class ClientController {
     private final ClientService clientService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('CLIENT_CREATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CLIENT_CREATE')")
     @Operation(summary = "Register a new client")
     public ResponseEntity<ApiResponse<ClientResponse>> createClient(@Valid @RequestBody CreateClientRequest request) {
         ClientResponse response = clientService.createClient(request);
@@ -48,7 +48,7 @@ public class ClientController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('CLIENT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CLIENT_VIEW')")
     @Operation(summary = "Get client details by ID")
     public ResponseEntity<ApiResponse<ClientResponse>> getClientById(@PathVariable UUID id) {
         ClientResponse response = clientService.getClientById(id);
@@ -56,7 +56,7 @@ public class ClientController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('CLIENT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CLIENT_VIEW')")
     @Operation(summary = "List and search clients with pagination and filters")
     public ResponseEntity<ApiResponse<PagedResponse<ClientResponse>>> getAllClients(
             @RequestParam(required = false) ClientStatus status,
@@ -68,7 +68,7 @@ public class ClientController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('CLIENT_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CLIENT_UPDATE')")
     @Operation(summary = "Update client information")
     public ResponseEntity<ApiResponse<ClientResponse>> updateClient(
             @PathVariable UUID id,
@@ -78,7 +78,7 @@ public class ClientController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('CLIENT_DELETE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('CLIENT_DELETE')")
     @Operation(summary = "Soft-delete client")
     public ResponseEntity<ApiResponse<Void>> deleteClient(@PathVariable UUID id) {
         clientService.deleteClient(id);

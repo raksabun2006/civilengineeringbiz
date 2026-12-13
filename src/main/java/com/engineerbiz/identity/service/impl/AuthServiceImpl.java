@@ -5,6 +5,7 @@ import com.engineerbiz.audit.service.AuditLogService;
 import com.engineerbiz.common.exception.BusinessRuleException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
 import com.engineerbiz.common.security.JwtService;
+import com.engineerbiz.common.security.RolePermissionPolicy;
 import com.engineerbiz.identity.dto.ActivateAccountRequest;
 import com.engineerbiz.identity.dto.AuthResponse;
 import com.engineerbiz.identity.dto.ForgotPasswordRequest;
@@ -14,6 +15,7 @@ import com.engineerbiz.identity.dto.ResetPasswordRequest;
 import com.engineerbiz.identity.dto.UserResponse;
 import com.engineerbiz.identity.entity.RefreshToken;
 import com.engineerbiz.identity.entity.User;
+import com.engineerbiz.identity.enums.UserRole;
 import com.engineerbiz.identity.enums.UserStatus;
 import com.engineerbiz.identity.mapper.UserMapper;
 import com.engineerbiz.identity.repository.PermissionRepository;
@@ -36,7 +38,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
@@ -110,11 +112,16 @@ public class AuthServiceImpl implements AuthService {
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);
 
-        List<String> permissionCodes = permissionRepository.findPermissionCodesByUserId(user.getId());
-        Set<String> permissionSet = new HashSet<>(permissionCodes);
+        UserRole effectiveRole = user.getRole() != null ? user.getRole() : UserRole.STAFF;
+        List<String> explicitPermissionCodes = permissionRepository.findPermissionCodesByUserId(user.getId());
+        Set<String> effectivePermissions = RolePermissionPolicy.resolveEffectivePermissions(effectiveRole, explicitPermissionCodes);
 
-        String roleStr = user.getRole() != null ? user.getRole().name() : "STAFF";
-        String accessToken = jwtService.generateAccessToken(user.getId(), user.getEmail(), roleStr, permissionCodes);
+        String accessToken = jwtService.generateAccessToken(
+                user.getId(),
+                user.getEmail(),
+                effectiveRole.name(),
+                new ArrayList<>(effectivePermissions)
+        );
         String refreshTokenStr = jwtService.generateRefreshToken(user.getId());
 
         // Persist refresh token session
@@ -131,7 +138,7 @@ public class AuthServiceImpl implements AuthService {
                     ipAddress, userAgent, null, null, "User authenticated successfully");
         }
 
-        UserResponse userResponse = userMapper.toResponse(user, permissionSet);
+        UserResponse userResponse = userMapper.toResponse(user, effectivePermissions);
 
         return new AuthResponse(
                 accessToken,
@@ -184,12 +191,17 @@ public class AuthServiceImpl implements AuthService {
         storedToken.setRevokedAt(Instant.now());
         refreshTokenRepository.save(storedToken);
 
-        // Issue new token pair
-        List<String> permissionCodes = permissionRepository.findPermissionCodesByUserId(user.getId());
-        Set<String> permissionSet = new HashSet<>(permissionCodes);
+        // Issue new token pair with effective role + explicit permissions
+        UserRole effectiveRole = user.getRole() != null ? user.getRole() : UserRole.STAFF;
+        List<String> explicitPermissionCodes = permissionRepository.findPermissionCodesByUserId(user.getId());
+        Set<String> effectivePermissions = RolePermissionPolicy.resolveEffectivePermissions(effectiveRole, explicitPermissionCodes);
 
-        String roleStr = user.getRole() != null ? user.getRole().name() : "STAFF";
-        String newAccessToken = jwtService.generateAccessToken(user.getId(), user.getEmail(), roleStr, permissionCodes);
+        String newAccessToken = jwtService.generateAccessToken(
+                user.getId(),
+                user.getEmail(),
+                effectiveRole.name(),
+                new ArrayList<>(effectivePermissions)
+        );
         String newRefreshTokenStr = jwtService.generateRefreshToken(user.getId());
 
         RefreshToken newRefreshTokenEntity = new RefreshToken();
@@ -200,7 +212,7 @@ public class AuthServiceImpl implements AuthService {
         newRefreshTokenEntity.setUserAgent(userAgent);
         refreshTokenRepository.save(newRefreshTokenEntity);
 
-        UserResponse userResponse = userMapper.toResponse(user, permissionSet);
+        UserResponse userResponse = userMapper.toResponse(user, effectivePermissions);
 
         return new AuthResponse(
                 newAccessToken,
@@ -228,8 +240,9 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", currentUserId));
 
-        List<String> permissionCodes = permissionRepository.findPermissionCodesByUserId(user.getId());
-        return userMapper.toResponse(user, new HashSet<>(permissionCodes));
+        List<String> explicitPermissionCodes = permissionRepository.findPermissionCodesByUserId(user.getId());
+        Set<String> effectivePermissions = RolePermissionPolicy.resolveEffectivePermissions(user.getRole(), explicitPermissionCodes);
+        return userMapper.toResponse(user, effectivePermissions);
     }
 
     @Override

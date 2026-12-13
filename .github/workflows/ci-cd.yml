@@ -1,0 +1,185 @@
+name: CI/CD Build & Auto Deploy
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  test:
+    name: Build & Test (Java 25)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Run unit and security tests
+        run: ./gradlew test --no-daemon
+
+      - name: Upload test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-test-reports
+          path: build/reports/tests/test/
+          retention-days: 7
+
+  build-and-push:
+    name: Build & Push Docker Image (GHCR)
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_tag: ${{ steps.meta.outputs.version }}
+      image_ref: ${{ steps.image_ref.outputs.ref }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Compute immutable image reference
+        id: image_ref
+        run: |
+          LOWER_IMAGE=$(echo "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          echo "ref=${LOWER_IMAGE}:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Auto-Deploy to Linux VPS
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure deployment directory exists on VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            mkdir -p "${{ secrets.VPS_DEPLOY_PATH || '/opt/engineerbiz' }}"
+
+      - name: Copy docker-compose.prod.yaml to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          source: "docker-compose.prod.yaml"
+          target: "${{ secrets.VPS_DEPLOY_PATH || '/opt/engineerbiz' }}"
+
+      - name: Pull image and restart Docker Compose stack
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_PASSWORD: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+          DEPLOY_IMAGE: ${{ needs.build-and-push.outputs.image_ref }}
+          DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH || '/opt/engineerbiz' }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: GHCR_USERNAME,GHCR_PASSWORD,DEPLOY_IMAGE,DEPLOY_PATH
+          script: |
+            set -euo pipefail
+            cd "$DEPLOY_PATH"
+
+            if [ ! -f .env ]; then
+              echo "ERROR: $DEPLOY_PATH/.env is missing on VPS. Create it from .env.example before deploying."
+              exit 1
+            fi
+
+            echo "$GHCR_PASSWORD" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
+
+            echo "Deploying image: $DEPLOY_IMAGE"
+            export APP_IMAGE="$DEPLOY_IMAGE"
+
+            docker compose -f docker-compose.prod.yaml pull api
+            docker compose -f docker-compose.prod.yaml up -d --remove-orphans
+
+            # Verify application health via Actuator
+            SERVER_PORT=$(grep -E '^SERVER_PORT=' .env | cut -d '=' -f2- || echo "8080")
+            SERVER_PORT=${SERVER_PORT:-8080}
+
+            echo "Waiting for API healthcheck on http://127.0.0.1:${SERVER_PORT}/actuator/health ..."
+            for i in $(seq 1 30); do
+              if curl -fsS "http://127.0.0.1:${SERVER_PORT}/actuator/health" > /dev/null; then
+                echo "Deployment healthy!"
+                docker image prune -f
+                exit 0
+              fi
+              sleep 3
+            done
+
+            echo "ERROR: API failed to become healthy within 90 seconds."
+            docker compose -f docker-compose.prod.yaml logs --tail=80 api
+            exit 1

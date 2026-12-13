@@ -29,7 +29,7 @@ public class AuditLogController {
     private final AuditLogService auditLogService;
 
     @GetMapping
-    @PreAuthorize("hasAuthority('AUDIT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('AUDIT_VIEW')")
     @Operation(summary = "Search system audit trail with pagination and filters")
     public ResponseEntity<ApiResponse<PagedResponse<AuditLogResponse>>> searchAuditLogs(
             @RequestParam(required = false) String entityName,
@@ -41,7 +41,7 @@ public class AuditLogController {
     }
 
     @GetMapping("/entity")
-    @PreAuthorize("hasAuthority('AUDIT_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('AUDIT_VIEW')")
     @Operation(summary = "Get audit change history for a specific entity")
     public ResponseEntity<ApiResponse<List<AuditLogResponse>>> getLogsByEntity(
             @RequestParam String entityName,

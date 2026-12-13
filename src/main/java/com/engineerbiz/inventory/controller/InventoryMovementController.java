@@ -31,7 +31,7 @@ public class InventoryMovementController {
     private final InventoryMovementService movementService;
 
     @PostMapping
-    @PreAuthorize("hasAuthority('INVENTORY_UPDATE')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_UPDATE')")
     @Operation(summary = "Record material receipt, site delivery, or return in ledger")
     public ResponseEntity<ApiResponse<InventoryMovementResponse>> recordMovement(
             @Valid @RequestBody RecordMovementRequest request,
@@ -43,7 +43,7 @@ public class InventoryMovementController {
     }
 
     @GetMapping("/material/{materialId}")
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_VIEW')")
     @Operation(summary = "List audit trail movements for a material")
     public ResponseEntity<ApiResponse<List<InventoryMovementResponse>>> getMovementsByMaterial(@PathVariable UUID materialId) {
         List<InventoryMovementResponse> response = movementService.getMovementsByMaterial(materialId);
@@ -51,7 +51,7 @@ public class InventoryMovementController {
     }
 
     @GetMapping("/project/{projectId}")
-    @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN') or hasAuthority('INVENTORY_VIEW')")
     @Operation(summary = "List material deliveries received at project site")
     public ResponseEntity<ApiResponse<List<InventoryMovementResponse>>> getMovementsByProject(@PathVariable UUID projectId) {
         List<InventoryMovementResponse> response = movementService.getMovementsByProject(projectId);

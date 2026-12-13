@@ -7,6 +7,7 @@ import com.engineerbiz.common.exception.DuplicateResourceException;
 import com.engineerbiz.common.exception.ResourceNotFoundException;
 import com.engineerbiz.common.exception.UnauthorizedOperationException;
 import com.engineerbiz.common.pagination.PagedResponse;
+import com.engineerbiz.common.security.RolePermissionPolicy;
 import com.engineerbiz.common.security.SecurityUtils;
 import com.engineerbiz.identity.dto.AssignPermissionsRequest;
 import com.engineerbiz.identity.dto.AssignRoleRequest;
@@ -119,13 +120,16 @@ public class UserServiceImpl implements UserService {
 
         User savedUser = userRepository.save(user);
 
+        // Seed role baseline permissions combined with any explicit permissions requested
+        Set<String> targetPermissionCodes = RolePermissionPolicy.resolveEffectivePermissions(targetRole, request.permissions());
         Set<String> assignedCodes = new HashSet<>();
-        if (request.permissions() != null && !request.permissions().isEmpty()) {
-            List<Permission> permissions = permissionRepository.findByCodeIn(request.permissions());
+        if (!targetPermissionCodes.isEmpty()) {
+            List<Permission> permissions = permissionRepository.findByCodeIn(targetPermissionCodes);
             for (Permission p : permissions) {
                 UserPermission up = new UserPermission();
                 up.setUser(savedUser);
                 up.setPermission(p);
+                up.setGrantedBy(currentUserId);
                 userPermissionRepository.save(up);
                 assignedCodes.add(p.getCode());
             }
@@ -146,7 +150,8 @@ public class UserServiceImpl implements UserService {
         log.info("Created user [{}] with role [{}] and status [{}]",
                 savedUser.getEmail(), savedUser.getRole(), savedUser.getStatus());
 
-        return userMapper.toResponse(savedUser, assignedCodes);
+        Set<String> effectiveCodes = RolePermissionPolicy.resolveEffectivePermissions(targetRole, assignedCodes);
+        return userMapper.toResponse(savedUser, effectiveCodes);
     }
 
     @Override
@@ -156,7 +161,7 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
 
         List<String> permissionCodes = permissionRepository.findPermissionCodesByUserId(user.getId());
-        return userMapper.toResponse(user, new HashSet<>(permissionCodes));
+        return userMapper.toResponse(user, RolePermissionPolicy.resolveEffectivePermissions(user.getRole(), permissionCodes));
     }
 
     @Override
@@ -182,9 +187,10 @@ public class UserServiceImpl implements UserService {
             }
         }
 
-        Page<UserResponse> mappedPage = userPage.map(u ->
-                userMapper.toResponse(u, permissionsByUser.getOrDefault(u.getId(), Set.of()))
-        );
+        Page<UserResponse> mappedPage = userPage.map(u -> userMapper.toResponse(
+                u,
+                RolePermissionPolicy.resolveEffectivePermissions(u.getRole(), permissionsByUser.getOrDefault(u.getId(), Set.of()))
+        ));
 
         return PagedResponse.from(mappedPage);
     }
@@ -241,7 +247,7 @@ public class UserServiceImpl implements UserService {
         );
 
         List<String> permissionCodes = permissionRepository.findPermissionCodesByUserId(updatedUser.getId());
-        return userMapper.toResponse(updatedUser, new HashSet<>(permissionCodes));
+        return userMapper.toResponse(updatedUser, RolePermissionPolicy.resolveEffectivePermissions(updatedUser.getRole(), permissionCodes));
     }
 
     @Override
@@ -342,7 +348,7 @@ public class UserServiceImpl implements UserService {
 
         if (oldRole == newRole) {
             List<String> permissionCodes = permissionRepository.findPermissionCodesByUserId(targetUser.getId());
-            return userMapper.toResponse(targetUser, new HashSet<>(permissionCodes));
+            return userMapper.toResponse(targetUser, RolePermissionPolicy.resolveEffectivePermissions(targetUser.getRole(), permissionCodes));
         }
 
         User currentUser = userRepository.findById(currentUserId)
@@ -381,7 +387,7 @@ public class UserServiceImpl implements UserService {
                 targetUser.getEmail(), oldRole, newRole, currentUser.getEmail());
 
         List<String> permissionCodes = permissionRepository.findPermissionCodesByUserId(updatedUser.getId());
-        return userMapper.toResponse(updatedUser, new HashSet<>(permissionCodes));
+        return userMapper.toResponse(updatedUser, RolePermissionPolicy.resolveEffectivePermissions(updatedUser.getRole(), permissionCodes));
     }
 
     @Override
@@ -410,7 +416,7 @@ public class UserServiceImpl implements UserService {
 
         if (oldStatus == newStatus) {
             List<String> permissionCodes = permissionRepository.findPermissionCodesByUserId(targetUser.getId());
-            return userMapper.toResponse(targetUser, new HashSet<>(permissionCodes));
+            return userMapper.toResponse(targetUser, RolePermissionPolicy.resolveEffectivePermissions(targetUser.getRole(), permissionCodes));
         }
 
         targetUser.setStatus(newStatus);
@@ -440,7 +446,7 @@ public class UserServiceImpl implements UserService {
                 targetUser.getEmail(), oldStatus, newStatus, currentUser.getEmail());
 
         List<String> permissionCodes = permissionRepository.findPermissionCodesByUserId(updatedUser.getId());
-        return userMapper.toResponse(updatedUser, new HashSet<>(permissionCodes));
+        return userMapper.toResponse(updatedUser, RolePermissionPolicy.resolveEffectivePermissions(updatedUser.getRole(), permissionCodes));
     }
 
     @Override
@@ -574,7 +580,7 @@ public class UserServiceImpl implements UserService {
         );
 
         log.info("Updated permissions for user [{}]: {}", user.getEmail(), assignedCodes);
-        return userMapper.toResponse(user, assignedCodes);
+        return userMapper.toResponse(user, RolePermissionPolicy.resolveEffectivePermissions(user.getRole(), assignedCodes));
     }
 
     @Override
