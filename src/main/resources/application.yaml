@@ -40,6 +40,7 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  forward-headers-strategy: framework
   servlet:
     context-path: /
 
@@ -87,3 +88,8 @@ springdoc:
     path: /swagger-ui.html
     operations-sorter: method
     tags-sorter: alpha
+    doc-expansion: none
+    filter: true
+    display-request-duration: true
+    persist-authorization: true
+    try-it-out-enabled: true

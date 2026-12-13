@@ -14,7 +14,7 @@ spring:
 app:
   security:
     swagger:
-      public-enabled: false
+      public-enabled: ${SWAGGER_PUBLIC_ENABLED:true}
     rate-limit:
       enabled: true
       auth-max-requests: ${AUTH_RATE_LIMIT_MAX_REQUESTS:15}
@@ -29,9 +29,9 @@ app:
 
 springdoc:
   api-docs:
-    enabled: false
+    enabled: ${SWAGGER_PUBLIC_ENABLED:true}
   swagger-ui:
-    enabled: false
+    enabled: ${SWAGGER_PUBLIC_ENABLED:true}
 
 logging:
   level:
