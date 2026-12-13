@@ -1,4 +1,3 @@
-
 FROM eclipse-temurin:25-jdk AS builder
 
 WORKDIR /build
@@ -21,7 +20,10 @@ FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 
-RUN groupadd --system engineerbiz \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system engineerbiz \
     && useradd --system \
        --gid engineerbiz \
        --home-dir /app \

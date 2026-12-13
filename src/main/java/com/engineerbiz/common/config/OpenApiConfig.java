@@ -38,7 +38,7 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .servers(List.of(new Server().url("/").description("Current Server")))
                 .info(new Info()
-                        .title("Civil Engineering Management REST API")
+                        .title("Civil Engineering REST API")
                         .version("v1")
                         .description("""
                                 REST API documentation for EngineerBiz (Civil Engineering Business Management System).
