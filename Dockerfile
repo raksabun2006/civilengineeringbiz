@@ -1,10 +1,4 @@
 
-# ==============================================================================
-# EngineerBiz Backend - Production Dockerfile
-# Java 25 + Spring Boot + Gradle
-# ==============================================================================
-
-# Stage 1: Build
 FROM eclipse-temurin:25-jdk AS builder
 
 WORKDIR /build
@@ -17,20 +11,16 @@ RUN chmod +x ./gradlew
 
 COPY src ./src
 
-# Build the executable Spring Boot JAR
 RUN ./gradlew clean bootJar -x test --no-daemon
 
-# Select the executable JAR, excluding the plain JAR
 RUN JAR="$(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-plain.jar' | head -n 1)" \
     && test -n "$JAR" \
     && cp "$JAR" /build/app.jar
 
-# Stage 2: Runtime
 FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 
-# Create non-root user
 RUN groupadd --system engineerbiz \
     && useradd --system \
        --gid engineerbiz \
@@ -49,5 +39,4 @@ EXPOSE 8080
 
 USER engineerbiz
 
-# Run executable Spring Boot JAR directly
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
