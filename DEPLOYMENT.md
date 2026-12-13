@@ -8,21 +8,21 @@ The repository includes an automated CI/CD pipeline in [`.github/workflows/ci-cd
 2. **Push to `main` (or manual dispatch)**:
    - Runs the full Gradle test suite.
    - Builds the multi-stage Docker image and pushes it to GitHub Container Registry (`ghcr.io/<owner>/<repo>:latest` and `:sha-<commit>`).
-   - Copies `docker-compose.prod.yaml` to the VPS, pulls the new image, restarts the stack, verifies `GET /actuator/health`, and prunes old dangling images.
+   - If `VPS_HOST`, `VPS_USER`, and `VPS_SSH_KEY` are configured in GitHub Secrets, copies `docker-compose.prod.yaml` to your VPS, pulls the new image, restarts the stack, verifies `GET /actuator/health`, and prunes dangling images.
+   - If those secrets are not configured yet, the deploy step skips cleanly with a notice instead of failing the workflow.
 
 ---
 
 ## 1. One-Time VPS Preparation
 
-Install Docker & Docker Compose plugin on your Linux VPS, then create the deploy folder and `.env` file:
+Install Docker & Docker Compose plugin on your Linux VPS, then create the deploy folder (defaults to `~/engineerbiz`, or any custom path set in `VPS_DEPLOY_PATH`) and `.env` file:
 
 ```bash
-sudo mkdir -p /opt/engineerbiz
-sudo chown "$USER:$USER" /opt/engineerbiz
-cd /opt/engineerbiz
+mkdir -p ~/engineerbiz
+cd ~/engineerbiz
 ```
 
-Create `/opt/engineerbiz/.env` (based on `.env.example`):
+Create `~/engineerbiz/.env` (based on `.env.example`):
 
 ```env
 SERVER_PORT=8080
@@ -44,14 +44,14 @@ MINIO_BUCKET=engineerbiz-files
 Lock down file permissions:
 
 ```bash
-chmod 600 /opt/engineerbiz/.env
+chmod 600 ~/engineerbiz/.env
 ```
 
 ---
 
 ## 2. Configure GitHub Repository Secrets
 
-In GitHub, go to **Settings -> Secrets and variables -> Actions -> New repository secret** (or add them under the **`production`** Environment):
+In GitHub, go to **Settings -> Secrets and variables -> Actions -> New repository secret** (or add them under **Settings -> Environments -> `production`**):
 
 | Secret Name | Required | Description |
 | --- | --- | --- |
@@ -59,5 +59,5 @@ In GitHub, go to **Settings -> Secrets and variables -> Actions -> New repositor
 | `VPS_USER` | Yes | SSH user on the VPS (must have Docker access) |
 | `VPS_SSH_KEY` | Yes | Private SSH key (PEM / OpenSSH format) matching `~/.ssh/authorized_keys` on the VPS |
 | `VPS_PORT` | No | SSH port (defaults to `22`) |
-| `VPS_DEPLOY_PATH` | No | Directory on VPS containing `.env` (defaults to `/opt/engineerbiz`) |
+| `VPS_DEPLOY_PATH` | No | Directory on VPS containing `.env` (defaults to `~/engineerbiz`) |
 | `GHCR_TOKEN` | No | GitHub PAT with `read:packages` scope (needed only if your GHCR package is private and `GITHUB_TOKEN` cannot pull from VPS) |

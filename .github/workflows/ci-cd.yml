@@ -113,52 +113,98 @@ jobs:
       packages: read
 
     steps:
+      - name: Check VPS deployment secrets
+        id: vps_check
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          MISSING=""
+          [ -z "$VPS_HOST" ] && MISSING="$MISSING VPS_HOST"
+          [ -z "$VPS_USER" ] && MISSING="$MISSING VPS_USER"
+          [ -z "$VPS_SSH_KEY" ] && MISSING="$MISSING VPS_SSH_KEY"
+
+          if [ -n "$MISSING" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping VPS deployment because required GitHub Secrets are not configured yet:$MISSING"
+            {
+              echo "### VPS Deployment Skipped (Secrets Not Configured Yet)"
+              echo ""
+              echo "Docker image was built and pushed to GHCR: \`${{ needs.build-and-push.outputs.image_ref }}\`"
+              echo ""
+              echo "Add the missing secrets under **Settings -> Secrets and variables -> Actions** (or the **production** environment) to enable auto-deploy:"
+              echo "- Missing:$MISSING"
+              echo ""
+              echo "See \`DEPLOYMENT.md\` for full setup instructions."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout repository
+        if: steps.vps_check.outputs.configured == 'true'
         uses: actions/checkout@v4
 
-      - name: Ensure deployment directory exists on VPS
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          script: |
-            mkdir -p "${{ secrets.VPS_DEPLOY_PATH || '/opt/engineerbiz' }}"
-
-      - name: Copy docker-compose.prod.yaml to VPS
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          source: "docker-compose.prod.yaml"
-          target: "${{ secrets.VPS_DEPLOY_PATH || '/opt/engineerbiz' }}"
-
-      - name: Pull image and restart Docker Compose stack
-        uses: appleboy/ssh-action@v1.2.0
+      - name: Configure SSH client
+        if: steps.vps_check.outputs.configured == 'true'
         env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          # Normalize Windows CRLF and guarantee a trailing newline
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Copy docker-compose.prod.yaml and deploy on VPS
+        if: steps.vps_check.outputs.configured == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH }}
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_PASSWORD: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
           DEPLOY_IMAGE: ${{ needs.build-and-push.outputs.image_ref }}
-          DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH || '/opt/engineerbiz' }}
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          envs: GHCR_USERNAME,GHCR_PASSWORD,DEPLOY_IMAGE,DEPLOY_PATH
-          script: |
+        run: |
+          set -euo pipefail
+
+          SSH_OPTS="-i ~/.ssh/id_deploy -p ${VPS_PORT} -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+          SCP_OPTS="-i ~/.ssh/id_deploy -P ${VPS_PORT} -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+
+          # Resolve deployment directory on VPS (defaults to $HOME/engineerbiz so non-root users never hit /opt permission errors)
+          REMOTE_DIR=$(ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" bash -s -- "$VPS_DEPLOY_PATH" <<'EOF'
             set -euo pipefail
-            cd "$DEPLOY_PATH"
+            TARGET="${1:-$HOME/engineerbiz}"
+            if ! mkdir -p "$TARGET" 2>/dev/null; then
+              sudo mkdir -p "$TARGET"
+              sudo chown -R "$USER:$USER" "$TARGET"
+            fi
+            echo "$TARGET"
+          EOF
+          )
+
+          echo "Deploying to ${VPS_USER}@${VPS_HOST}:${REMOTE_DIR}"
+          scp $SCP_OPTS docker-compose.prod.yaml "${VPS_USER}@${VPS_HOST}:${REMOTE_DIR}/docker-compose.prod.yaml"
+
+          # Log in to GHCR on VPS via stdin (keeps token out of process arguments)
+          printf '%s' "$GHCR_PASSWORD" | ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
+            docker login ghcr.io -u "${GHCR_USERNAME}" --password-stdin
+
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" bash -s -- "$REMOTE_DIR" "$DEPLOY_IMAGE" <<'EOF'
+            set -euo pipefail
+            REMOTE_DIR="$1"
+            DEPLOY_IMAGE="$2"
+            cd "$REMOTE_DIR"
 
             if [ ! -f .env ]; then
-              echo "ERROR: $DEPLOY_PATH/.env is missing on VPS. Create it from .env.example before deploying."
+              echo "ERROR: $REMOTE_DIR/.env is missing on VPS. Create it from .env.example before deploying."
               exit 1
             fi
-
-            echo "$GHCR_PASSWORD" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
 
             echo "Deploying image: $DEPLOY_IMAGE"
             export APP_IMAGE="$DEPLOY_IMAGE"
@@ -166,7 +212,6 @@ jobs:
             docker compose -f docker-compose.prod.yaml pull api
             docker compose -f docker-compose.prod.yaml up -d --remove-orphans
 
-            # Verify application health via Actuator
             SERVER_PORT=$(grep -E '^SERVER_PORT=' .env | cut -d '=' -f2- || echo "8080")
             SERVER_PORT=${SERVER_PORT:-8080}
 
@@ -183,3 +228,4 @@ jobs:
             echo "ERROR: API failed to become healthy within 90 seconds."
             docker compose -f docker-compose.prod.yaml logs --tail=80 api
             exit 1
+          EOF
